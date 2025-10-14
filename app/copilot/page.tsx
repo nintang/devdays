@@ -90,6 +90,12 @@ export default function Page() {
   const [activeActionId, setActiveActionId] = React.useState<string | null>(null)
   const [input, setInput] = React.useState('')
 
+  // Track processed tool calls to prevent duplicates
+  const processedToolCallsRef = React.useRef<Set<string>>(new Set())
+  
+  // Track if we're currently submitting to prevent duplicate question actions
+  const isSubmittingRef = React.useRef(false)
+
   // AI Chat integration
   const { messages, sendMessage, status, stop } = useChat({
     transport: new DefaultChatTransport({
@@ -105,7 +111,18 @@ export default function Page() {
       )
       
       toolParts.forEach((part: any) => {
-        if (part.state === 'output-available') {
+        // Safely check for state property before accessing
+        if (part?.state === 'output-available' && part.output) {
+          // Create a unique ID for this tool call to prevent duplicates
+          const toolCallId = part.id || `${part.type}-${JSON.stringify(part.input)}`
+          
+          // Skip if we've already processed this tool call
+          if (processedToolCallsRef.current.has(toolCallId)) {
+            return
+          }
+          
+          processedToolCallsRef.current.add(toolCallId)
+          
           const toolName = part.type === 'dynamic-tool' ? part.toolName : part.type.replace('tool-', '')
           processToolResult(toolName, part.output, part.input)
         }
@@ -123,9 +140,13 @@ export default function Page() {
     if (e) e.preventDefault()
     if (!input.trim()) return
     
+    // Prevent duplicate submissions
+    if (isSubmittingRef.current) return
+    isSubmittingRef.current = true
+    
     // Create a question action immediately
     const questionAction: QuestionAction = {
-      id: Date.now().toString(),
+      id: crypto.randomUUID(),
       type: 'question',
       timestamp: Date.now(),
       status: 'in_progress',
@@ -140,11 +161,30 @@ export default function Page() {
     // Send message and clear input
     sendMessage({ text: input })
     setInput('')
+    
+    // Reset submission flag after a short delay
+    setTimeout(() => {
+      isSubmittingRef.current = false
+    }, 500)
   }
 
   const processToolResult = (toolName: string, result: any, args: any) => {
     try {
-      const actionId = Date.now().toString() + Math.random()
+      const actionId = crypto.randomUUID()
+      
+      // Complete any in-progress question action when we get a tool result
+      const completeQuestionAction = () => {
+        setActions(prev => prev.map(action => {
+          if (action.type === 'question' && action.status === 'in_progress') {
+            return {
+              ...action,
+              status: 'completed',
+              answer: 'Processed',
+            } as QuestionAction
+          }
+          return action
+        }))
+      }
       
       switch (toolName) {
         case 'searchTopPollutedPlaces':
@@ -162,6 +202,7 @@ export default function Page() {
           }
           setActions(prev => [action, ...prev])
           setActiveActionId(action.id)
+          completeQuestionAction()
           
           // Add markers to map
           addMapMarkers(locations)
@@ -200,6 +241,7 @@ export default function Page() {
           }
           setActions(prev => [action, ...prev])
           setActiveActionId(action.id)
+          completeQuestionAction()
           break
         }
         
@@ -219,6 +261,7 @@ export default function Page() {
           }
           setActions(prev => [action, ...prev])
           setActiveActionId(action.id)
+          completeQuestionAction()
           break
         }
         
@@ -240,25 +283,29 @@ export default function Page() {
           }
           setActions(prev => [action, ...prev])
           setActiveActionId(action.id)
+          completeQuestionAction()
           break
         }
         
         case 'answerQuestion': {
-          // Update the existing question action with the answer
-          setActions(prev => prev.map(action => {
-            if (action.type === 'question' && action.status === 'in_progress') {
-              const lastMessage = messages[messages.length - 1]
-              const textParts = lastMessage?.parts?.filter((p: any) => p.type === 'text') || []
-              const answerText = textParts.map((p: any) => p.text).join('') || 'No answer provided'
-              
-              return {
-                ...action,
-                status: 'completed',
-                answer: answerText,
-              } as QuestionAction
-            }
-            return action
-          }))
+          // Update the existing question action with the answer from the AI
+          // The answer is in the text parts of the message, not the tool output
+          setTimeout(() => {
+            setActions(prev => prev.map(action => {
+              if (action.type === 'question' && action.status === 'in_progress') {
+                const lastMessage = messages[messages.length - 1]
+                const textParts = lastMessage?.parts?.filter((p: any) => p.type === 'text') || []
+                const answerText = textParts.map((p: any) => p.text).join('') || 'Answer provided'
+                
+                return {
+                  ...action,
+                  status: 'completed',
+                  answer: answerText,
+                } as QuestionAction
+              }
+              return action
+            }))
+          }, 100) // Small delay to ensure messages are updated
           break
         }
       }
@@ -739,7 +786,6 @@ export default function Page() {
                 value={input}
                 onValueChange={setInput}
                 isLoading={isLoading}
-                onSubmit={handleSubmit}
                 className="w-full"
               >
                 <PromptInputTextarea 
@@ -756,16 +802,14 @@ export default function Page() {
                     tooltip={isLoading ? "Stop generation" : "Send message"}
                   >
                     <Button
-                      type="button"
+                      type="submit"
                       variant="default"
                       size="icon"
                       className="h-8 w-8 rounded-full"
                       onClick={(e) => {
-                        e.preventDefault()
                         if (isLoading) {
+                          e.preventDefault()
                           stop()
-                        } else {
-                          handleSubmit()
                         }
                       }}
                     >
@@ -785,11 +829,11 @@ export default function Page() {
         {/* Right Sidebar */}
         <div 
           className={`h-full border-l bg-background flex-shrink-0 transition-all duration-300 ease-in-out ${
-            isRightSidebarOpen ? 'w-80' : 'w-0 border-l-0'
+            isRightSidebarOpen ? 'w-96' : 'w-0 border-l-0'
           }`}
         >
           {isRightSidebarOpen && (
-            <div className="h-full w-80">
+            <div className="h-full w-96">
               <CopilotRightSidebar
                 actions={actions}
                 activeActionId={activeActionId}

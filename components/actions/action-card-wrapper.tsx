@@ -52,10 +52,10 @@ export function ActionCardWrapper({
     >
       <CardHeader className="pb-3">
         <div className="flex items-start justify-between gap-2">
-          <div className="flex-1 space-y-1">
-            <CardTitle className="text-base font-semibold">{title}</CardTitle>
+          <div className="flex-1 min-w-0 space-y-1">
+            <CardTitle className="text-base font-semibold break-words leading-tight">{title}</CardTitle>
             {description && (
-              <CardDescription className="text-xs">{description}</CardDescription>
+              <CardDescription className="text-xs break-words">{description}</CardDescription>
             )}
           </div>
           <div className="flex items-center gap-1">
