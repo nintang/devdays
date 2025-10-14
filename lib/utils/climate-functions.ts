@@ -84,3 +84,176 @@ export type SearchAssetsByTypeParams = z.infer<typeof searchAssetsByTypeSchema>
 export type GetClimateTimeSeriesParams = z.infer<typeof getClimateTimeSeriesSchema>
 export type AnswerQuestionParams = z.infer<typeof answerQuestionSchema>
 
+// ========== Dashboard Helper Functions ==========
+
+// Administrative area interface from Climate TRACE API
+export interface AdminArea {
+  Id: string
+  Name: string
+  Type: string
+  Country?: string
+  State?: string
+}
+
+// US States for comparison (these are well-known and don't change)
+export const US_STATES = [
+  'Alabama', 'Alaska', 'Arizona', 'Arkansas', 'California', 'Colorado', 'Connecticut',
+  'Delaware', 'Florida', 'Georgia', 'Hawaii', 'Idaho', 'Illinois', 'Indiana', 'Iowa',
+  'Kansas', 'Kentucky', 'Louisiana', 'Maine', 'Maryland', 'Massachusetts', 'Michigan',
+  'Minnesota', 'Mississippi', 'Missouri', 'Montana', 'Nebraska', 'Nevada', 'New Hampshire',
+  'New Jersey', 'New Mexico', 'New York', 'North Carolina', 'North Dakota', 'Ohio',
+  'Oklahoma', 'Oregon', 'Pennsylvania', 'Rhode Island', 'South Carolina', 'South Dakota',
+  'Tennessee', 'Texas', 'Utah', 'Vermont', 'Virginia', 'Washington', 'West Virginia',
+  'Wisconsin', 'Wyoming'
+]
+
+// Sector color mapping for consistent visualization
+export const SECTOR_COLORS: Record<string, string> = {
+  'electricity-generation': 'hsl(var(--chart-1))',
+  'power': 'hsl(var(--chart-1))',
+  'transportation': 'hsl(var(--chart-2))',
+  'manufacturing': 'hsl(var(--chart-3))',
+  'oil-and-gas': 'hsl(var(--chart-4))',
+  'petroleum-refining': 'hsl(var(--chart-4))',
+  'chemicals': 'hsl(var(--chart-5))',
+  'agriculture': 'hsl(22 91% 55%)',
+  'forestry-and-land-use': 'hsl(142 71% 45%)',
+  'buildings': 'hsl(280 65% 60%)',
+  'waste': 'hsl(340 82% 52%)',
+  'other': 'hsl(var(--muted-foreground))',
+}
+
+// Asset type interface
+export interface Asset {
+  id?: string
+  Id?: string
+  name?: string
+  Name?: string
+  properties?: {
+    name?: string
+    sector?: string
+  }
+  Sector?: string
+  Centroid?: {
+    Geometry?: number[]
+  }
+  geometry?: {
+    coordinates?: number[]
+  }
+  Geometry?: {
+    coordinates?: number[]
+  }
+  emissions?: Array<{
+    quantity?: number
+  }>
+  EmissionsSummary?: Array<{
+    EmissionsQuantity?: number
+  }>
+}
+
+// Helper to extract emissions from asset
+export function getAssetEmissions(asset: Asset): number {
+  return asset.emissions?.[0]?.quantity || 
+         asset.EmissionsSummary?.[0]?.EmissionsQuantity || 
+         0
+}
+
+// Helper to extract coordinates from asset
+export function getAssetCoordinates(asset: Asset): [number, number] {
+  let coords = [0, 0]
+  if (asset.Centroid?.Geometry && Array.isArray(asset.Centroid.Geometry)) {
+    coords = asset.Centroid.Geometry
+  } else if (asset.geometry?.coordinates) {
+    coords = asset.geometry.coordinates
+  } else if (asset.Geometry?.coordinates) {
+    coords = asset.Geometry.coordinates
+  }
+  return coords as [number, number]
+}
+
+// Helper to extract asset name
+export function getAssetName(asset: Asset): string {
+  return asset.properties?.name || asset.Name || asset.name || "Unknown"
+}
+
+// Helper to extract asset sector
+export function getAssetSector(asset: Asset): string {
+  return asset.Sector || asset.properties?.sector || 'other'
+}
+
+// No need for manual region filtering - use API's admin_id parameter instead
+// The Climate TRACE API handles geographic filtering natively
+
+// Calculate total emissions from assets
+export function calculateTotalEmissions(assets: Asset[]): number {
+  return assets.reduce((sum, asset) => sum + getAssetEmissions(asset), 0)
+}
+
+// Group assets by sector and sum emissions
+export interface SectorBreakdown {
+  sector: string
+  emissions: number
+  assetCount: number
+  color: string
+}
+
+export function getSectorBreakdown(assets: Asset[]): SectorBreakdown[] {
+  const sectorMap = new Map<string, { emissions: number; count: number }>()
+  
+  assets.forEach((asset) => {
+    const sector = getAssetSector(asset)
+    const emissions = getAssetEmissions(asset)
+    const current = sectorMap.get(sector) || { emissions: 0, count: 0 }
+    sectorMap.set(sector, {
+      emissions: current.emissions + emissions,
+      count: current.count + 1
+    })
+  })
+  
+  return Array.from(sectorMap.entries())
+    .map(([sector, data]) => ({
+      sector,
+      emissions: data.emissions,
+      assetCount: data.count,
+      color: SECTOR_COLORS[sector.toLowerCase()] || SECTOR_COLORS.other
+    }))
+    .sort((a, b) => b.emissions - a.emissions)
+}
+
+// Calculate CCUS opportunity (40-50% of stationary source emissions)
+export function calculateCCUSOpportunity(assets: Asset[]): number {
+  const stationarySectors = [
+    'electricity-generation', 'power', 'petroleum-refining', 
+    'oil-and-gas', 'chemicals', 'manufacturing'
+  ]
+  
+  const stationaryEmissions = assets
+    .filter((asset) => {
+      const sector = getAssetSector(asset).toLowerCase()
+      return stationarySectors.some(s => sector.includes(s))
+    })
+    .reduce((sum, asset) => sum + getAssetEmissions(asset), 0)
+  
+  // Assume 45% capture potential
+  return stationaryEmissions * 0.45
+}
+
+// Format emissions number (tons to millions of tons)
+export function formatEmissions(emissions: number | undefined | null): string {
+  if (emissions === undefined || emissions === null || isNaN(emissions)) {
+    return '0'
+  }
+  const millionTons = emissions / 1_000_000
+  if (millionTons >= 1) {
+    return `${millionTons.toFixed(2)}M`
+  } else if (emissions >= 1000) {
+    return `${(emissions / 1000).toFixed(1)}K`
+  }
+  return emissions.toFixed(0)
+}
+
+// Format large numbers with commas
+export function formatNumber(num: number): string {
+  return new Intl.NumberFormat('en-US').format(Math.round(num))
+}
+

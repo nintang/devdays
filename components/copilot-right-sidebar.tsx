@@ -11,6 +11,7 @@ import {
   StatisticCard,
   MapLayerCard,
 } from "@/components/actions"
+import { FacilitySummaryCard } from "@/components/actions/facility-summary-card"
 
 interface CopilotRightSidebarProps {
   actions: Action[]
@@ -34,9 +35,9 @@ export function CopilotRightSidebar({
   onClearAll,
 }: CopilotRightSidebarProps) {
   return (
-    <div className="h-full flex flex-col">
+    <div className="h-full flex flex-col min-h-0">
       {/* Header */}
-      <div className="p-4 border-b flex items-center justify-between flex-shrink-0">
+      <div className="p-4 border-b flex items-center justify-between flex-shrink-0 min-h-0">
         <div>
           <h2 className="text-lg font-semibold">Action Tracker</h2>
           <p className="text-xs text-muted-foreground">
@@ -57,8 +58,8 @@ export function CopilotRightSidebar({
       </div>
 
       {/* Actions List */}
-      <ScrollArea className="flex-1">
-        <div className="p-4 space-y-3">
+      <ScrollArea className="flex-1 min-h-0">
+        <div className="p-4 space-y-3 pb-8">
           {actions.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 text-center">
               <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mb-4">
@@ -135,6 +136,14 @@ export function CopilotRightSidebar({
                       onToggleVisibility={(visible) =>
                         onLayerToggle?.(action.id, visible)
                       }
+                    />
+                  )
+                case "facility_summary":
+                  return (
+                    <FacilitySummaryCard
+                      key={action.id}
+                      action={action}
+                      {...commonProps}
                     />
                   )
                 default:

@@ -1,6 +1,6 @@
-ABOUT Project:
+# Vera - Verification, Emissions Reporting & Accountability
 
-Climate data visualization platform with AI-powered copilot for exploring emissions data.
+Emissions data visualization platform with AI-powered copilot for exploring and analyzing emissions data.
 
 Sectors:
 - Power
@@ -24,12 +24,16 @@ OPENAI_API_KEY=your_openai_api_key_here
 
 # Mapbox Access Token (required for map visualization)
 NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN=your_mapbox_access_token_here
+
+# Tavily API Key (optional - enables web search for climate questions)
+TAVILY_API_KEY=your_tavily_api_key_here
 ```
 
 1. Get your OpenAI API key from [OpenAI Platform](https://platform.openai.com/api-keys)
 2. Get your Mapbox access token from [Mapbox](https://account.mapbox.com)
-3. Add both to `.env.local`
-4. Restart the development server
+3. (Optional) Get your Tavily API key from [Tavily](https://tavily.com) for enhanced climate Q&A with web search
+4. Add to `.env.local`
+5. Restart the development server
 
 ### Installation
 
@@ -43,9 +47,9 @@ npm install
 npm run dev
 ```
 
-## Climate AI Copilot
+## AI Copilot
 
-The Copilot page features an intelligent assistant that helps you explore climate and emissions data through natural language queries.
+The Copilot page features an intelligent assistant that helps you explore emissions data and facility information through natural language queries.
 
 ### Features
 
@@ -81,16 +85,27 @@ The AI can perform these actions:
 - **compareRegions**: Compare multiple regions
 - **searchAssetsByType**: Find emission sources (power plants, etc.)
 - **getClimateTimeSeries**: Historical data over time
-- **answerQuestion**: General climate questions
+- **answerQuestion**: General emissions and climate questions with web search (uses Tavily to find up-to-date information from trusted sources like EPA, NOAA, Climate TRACE, IPCC, etc.)
+- **researchFacility**: Get detailed facility information including emissions data, location, and operational details
 
 ### Example Queries
 
+**Data Queries:**
 ```
 "What are the top 10 emission sources in California?"
 "Show me power plants in Louisiana"
 "Compare emissions between Texas and California from 2015 to 2023"
 "What sectors contribute most to emissions in New York?"
 "Find all manufacturing facilities in the Midwest"
+```
+
+**General Climate Questions (uses web search):**
+```
+"What are the latest climate change trends?"
+"How does carbon capture technology work?"
+"What is the Paris Agreement's emission reduction target?"
+"What are the health impacts of air pollution?"
+"How do electric vehicles compare to gas cars in emissions?"
 ```
 
 ## Data Source
