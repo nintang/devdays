@@ -170,7 +170,7 @@ export default function Page() {
     }, 500)
   }
 
-  const processToolResult = (toolName: string, result: any, args: any) => {
+  const processToolResult = (toolName: string, result: any, _args: any) => {
     try {
       const actionId = crypto.randomUUID()
       

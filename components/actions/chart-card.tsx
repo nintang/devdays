@@ -19,7 +19,6 @@ import {
   XAxis,
   YAxis,
   CartesianGrid,
-  ResponsiveContainer,
 } from "recharts"
 
 interface ChartCardProps {

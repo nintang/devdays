@@ -44,14 +44,14 @@ export function QuestionCard({
               <div className="text-sm text-muted-foreground leading-relaxed prose prose-sm dark:prose-invert max-w-none">
                 <ReactMarkdown
                   components={{
-                    h2: ({ node, ...props }) => <h2 className="text-base font-semibold mt-4 mb-2" {...props} />,
-                    h3: ({ node, ...props }) => <h3 className="text-sm font-semibold mt-3 mb-1" {...props} />,
-                    ul: ({ node, ...props }) => <ul className="my-2 ml-4 list-disc" {...props} />,
-                    ol: ({ node, ...props }) => <ol className="my-2 ml-4 list-decimal" {...props} />,
-                    li: ({ node, ...props }) => <li className="my-1" {...props} />,
-                    p: ({ node, ...props }) => <p className="my-2" {...props} />,
-                    strong: ({ node, ...props }) => <strong className="font-semibold text-foreground" {...props} />,
-                    code: ({ node, ...props }) => <code className="bg-muted px-1 py-0.5 rounded text-xs" {...props} />,
+                    h2: ({ ...props }) => <h2 className="text-base font-semibold mt-4 mb-2" {...props} />,
+                    h3: ({ ...props }) => <h3 className="text-sm font-semibold mt-3 mb-1" {...props} />,
+                    ul: ({ ...props }) => <ul className="my-2 ml-4 list-disc" {...props} />,
+                    ol: ({ ...props }) => <ol className="my-2 ml-4 list-decimal" {...props} />,
+                    li: ({ ...props }) => <li className="my-1" {...props} />,
+                    p: ({ ...props }) => <p className="my-2" {...props} />,
+                    strong: ({ ...props }) => <strong className="font-semibold text-foreground" {...props} />,
+                    code: ({ ...props }) => <code className="bg-muted px-1 py-0.5 rounded text-xs" {...props} />,
                   }}
                 >
                   {action.answer}

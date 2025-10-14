@@ -7,7 +7,7 @@
 
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import * as api from './index';
 import type { Country, Sector } from './types.gen';
 
@@ -142,7 +142,9 @@ export function useEmissions(params: {
     refetch: async () => {},
   });
 
-  const fetchData = async () => {
+  const paramsKey = JSON.stringify(params);
+  
+  const fetchData = useCallback(async () => {
     setState(prev => ({ ...prev, loading: true, error: null }));
     try {
       const { data, error } = await api.getEmissions({
@@ -157,11 +159,12 @@ export function useEmissions(params: {
         loading: false,
       }));
     }
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paramsKey]);
 
   useEffect(() => {
     fetchData();
-  }, [JSON.stringify(params)]);
+  }, [fetchData]);
 
   return {
     ...state,
@@ -186,7 +189,9 @@ export function useAssets(params?: {
     refetch: async () => {},
   });
 
-  const fetchData = async () => {
+  const paramsKey = JSON.stringify(params);
+  
+  const fetchData = useCallback(async () => {
     setState(prev => ({ ...prev, loading: true, error: null }));
     try {
       const { data, error } = await api.getAssets({
@@ -201,11 +206,12 @@ export function useAssets(params?: {
         loading: false,
       }));
     }
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paramsKey]);
 
   useEffect(() => {
     fetchData();
-  }, [JSON.stringify(params)]);
+  }, [fetchData]);
 
   return {
     ...state,
@@ -224,7 +230,7 @@ export function useAsset(sourceId: number | null) {
     refetch: async () => {},
   });
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     if (sourceId === null) {
       setState({ data: null, loading: false, error: null, refetch: async () => {} });
       return;
@@ -244,11 +250,11 @@ export function useAsset(sourceId: number | null) {
         loading: false,
       }));
     }
-  };
+  }, [sourceId]);
 
   useEffect(() => {
     fetchData();
-  }, [sourceId]);
+  }, [fetchData]);
 
   return {
     ...state,

@@ -1,6 +1,5 @@
 import { openai } from "@ai-sdk/openai"
 import { streamText, convertToCoreMessages } from "ai"
-import { z } from "zod"
 import { 
   searchTopPollutedPlacesSchema,
   getEmissionsDataSchema,
@@ -9,7 +8,7 @@ import {
   getClimateTimeSeriesSchema,
   answerQuestionSchema,
 } from "@/lib/utils/climate-functions"
-import { getAssets, getAssetEmissions, searchAdmins } from "@/lib/api"
+import { getAssets } from "@/lib/api"
 
 export const maxDuration = 30
 
@@ -238,7 +237,7 @@ Be concise but informative. Focus on actionable insights.`,
         getEmissionsData: {
           description: "Get emissions statistics and metrics for a specific region. Returns key statistics like total emissions, sector breakdown.",
           inputSchema: getEmissionsDataSchema,
-          execute: async ({ region, year, sector, gas }) => {
+          execute: async ({ region, year, sector, gas: _gas }) => {
             try {
               // Fetch assets and filter by region (more accurate than aggregated emissions)
               const response = await getAssets({
@@ -337,7 +336,7 @@ Be concise but informative. Focus on actionable insights.`,
         compareRegions: {
           description: "Compare climate and emissions data between multiple regions. Returns comparison data suitable for charts.",
           inputSchema: compareRegionsSchema,
-          execute: async ({ regions, metric, years, sector }) => {
+          execute: async ({ regions, metric, years: _years, sector }) => {
             try {
               // Fetch assets once for all regions (more efficient)
               const response = await getAssets({
@@ -503,7 +502,7 @@ Be concise but informative. Focus on actionable insights.`,
         getClimateTimeSeries: {
           description: "Get historical emissions data over time for a region. Returns time series data suitable for charts.",
           inputSchema: getClimateTimeSeriesSchema,
-          execute: async ({ region, startYear, endYear, sector, gas }) => {
+          execute: async ({ region, startYear, endYear, sector, gas: _gas }) => {
             try {
               const years = Array.from(
                 { length: endYear - startYear + 1 }, 
