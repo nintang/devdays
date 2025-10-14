@@ -240,7 +240,7 @@ export default function Page() {
       .finally(() => {
         setLoadingAssets(false)
       })
-  }, [viewMode, selectedRegion, selectedAdminId, selectedSector])
+  }, [viewMode, selectedRegion, selectedAdminId, selectedSector, parishes])
 
   // Calculate metrics from assets
   const metrics = React.useMemo(() => {
