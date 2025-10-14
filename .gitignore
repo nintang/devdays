@@ -46,3 +46,7 @@ backend/output.txt
 backend/.env
 backend/*.json
 backend/venv
+
+# Large local files
+backend/docu/tesla_doc.pdf
+backend/geometries.gpkg/
