@@ -69,9 +69,27 @@ function SidebarProvider({
   const isMobile = useIsMobile()
   const [openMobile, setOpenMobile] = React.useState(false)
 
+  // Read cookie value on mount to get the persisted state
+  const [_open, _setOpen] = React.useState(defaultOpen)
+  const [isInitialized, setIsInitialized] = React.useState(false)
+  
+  // Initialize from cookie after mount to avoid hydration mismatch
+  React.useEffect(() => {
+    if (!isInitialized && typeof document !== "undefined") {
+      const cookies = document.cookie.split("; ")
+      const sidebarCookie = cookies.find((c) => c.startsWith(`${SIDEBAR_COOKIE_NAME}=`))
+      
+      if (sidebarCookie) {
+        const value = sidebarCookie.split("=")[1]
+        const cookieState = value === "true"
+        _setOpen(cookieState)
+      }
+      setIsInitialized(true)
+    }
+  }, [isInitialized])
+
   // This is the internal state of the sidebar.
   // We use openProp and setOpenProp for control from outside the component.
-  const [_open, _setOpen] = React.useState(defaultOpen)
   const open = openProp ?? _open
   const setOpen = React.useCallback(
     (value: boolean | ((value: boolean) => boolean)) => {
