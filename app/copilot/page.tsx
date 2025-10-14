@@ -2,6 +2,7 @@
 
 import * as React from 'react'
 import { LayoutWrapper } from "@/components/layout-wrapper"
+import { CopilotRightSidebar } from "@/components/copilot-right-sidebar"
 import mapboxgl from 'mapbox-gl'
 import 'mapbox-gl/dist/mapbox-gl.css'
 import {
@@ -16,6 +17,10 @@ import { Button } from "@/components/ui/button"
 import { ArrowUp, Square } from "lucide-react"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
+import { useChat } from "@ai-sdk/react"
+import { DefaultChatTransport } from "ai"
+import { Action, LocationPoint, LocationListAction, QuestionAction, ChartAction, StatisticAction } from "@/lib/types/actions"
+import { toast } from "sonner"
 
 // US State coordinates for focusing
 const US_STATES = {
@@ -75,27 +80,310 @@ export default function Page() {
   const mapContainer = React.useRef<HTMLDivElement>(null)
   const map = React.useRef<mapboxgl.Map | null>(null)
   const hoveredCountyIdRef = React.useRef<string | number | null>(null)
+  const markersRef = React.useRef<mapboxgl.Marker[]>([])
+  
   const [isRightSidebarOpen, setIsRightSidebarOpen] = React.useState(true)
   const [selectedStateId, setSelectedStateId] = React.useState<string | number | null>(null)
   const [selectedStateName, setSelectedStateName] = React.useState<string | null>('Louisiana')
-  const [input, setInput] = React.useState("")
-  const [isLoading, setIsLoading] = React.useState(false)
   const [showCounties, setShowCounties] = React.useState(false)
+  const [actions, setActions] = React.useState<Action[]>([])
+  const [activeActionId, setActiveActionId] = React.useState<string | null>(null)
+  const [input, setInput] = React.useState('')
 
-  const handleSubmit = () => {
-    setIsLoading(true)
-    // simulate request
-    setTimeout(() => {
-      setIsLoading(false)
-    }, 2000)
+  // AI Chat integration
+  const { messages, sendMessage, status, stop } = useChat({
+    transport: new DefaultChatTransport({
+      api: '/api/copilot',
+      body: {
+        selectedState: selectedStateName,
+      },
+    }),
+    onFinish: ({ message }) => {
+      // Process tool calls and create actions
+      const toolParts = message.parts.filter((part: any) => 
+        part.type?.startsWith('tool-') || part.type === 'dynamic-tool'
+      )
+      
+      toolParts.forEach((part: any) => {
+        if (part.state === 'output-available') {
+          const toolName = part.type === 'dynamic-tool' ? part.toolName : part.type.replace('tool-', '')
+          processToolResult(toolName, part.output, part.input)
+        }
+      })
+    },
+    onError: (error: Error) => {
+      console.error('Chat error:', error)
+      toast.error('Failed to process request')
+    }
+  })
+  
+  const isLoading = status === 'submitted' || status === 'streaming'
+
+  const handleSubmit = (e?: React.FormEvent) => {
+    if (e) e.preventDefault()
+    if (!input.trim()) return
+    
+    // Create a question action immediately
+    const questionAction: QuestionAction = {
+      id: Date.now().toString(),
+      type: 'question',
+      timestamp: Date.now(),
+      status: 'in_progress',
+      query: input,
+      question: input,
+      answer: '',
+    }
+    
+    setActions(prev => [questionAction, ...prev])
+    setActiveActionId(questionAction.id)
+    
+    // Send message and clear input
+    sendMessage({ text: input })
+    setInput('')
   }
 
-  const handleValueChange = (value: string) => {
-    setInput(value)
+  const processToolResult = (toolName: string, result: any, args: any) => {
+    try {
+      const actionId = Date.now().toString() + Math.random()
+      
+      switch (toolName) {
+        case 'searchTopPollutedPlaces':
+        case 'searchAssetsByType': {
+          const locations = result.locations || result.assets || []
+          const action: LocationListAction = {
+            id: actionId,
+            type: 'location_list',
+            timestamp: Date.now(),
+            status: 'completed',
+            query: input,
+            title: `${locations.length} Locations Found`,
+            locations: locations,
+            total: locations.length,
+          }
+          setActions(prev => [action, ...prev])
+          setActiveActionId(action.id)
+          
+          // Add markers to map
+          addMapMarkers(locations)
+          
+          // Focus map on locations if available
+          if (locations.length > 0 && locations[0].coordinates) {
+            focusMapOnLocations(locations)
+          }
+          break
+        }
+        
+        case 'getEmissionsData': {
+          const action: StatisticAction = {
+            id: actionId,
+            type: 'statistic',
+            timestamp: Date.now(),
+            status: 'completed',
+            query: input,
+            title: `Emissions Data: ${result.region}`,
+            metrics: [
+              {
+                label: 'Total Emissions',
+                value: result.totalEmissions?.toLocaleString() || 'N/A',
+                unit: 'tons CO2e',
+              },
+              {
+                label: 'Asset Count',
+                value: result.assetCount || 0,
+              },
+              ...(result.year ? [{
+                label: 'Year',
+                value: result.year,
+              }] : []),
+            ],
+            description: result.sector ? `Sector: ${result.sector}` : undefined,
+          }
+          setActions(prev => [action, ...prev])
+          setActiveActionId(action.id)
+          break
+        }
+        
+        case 'getClimateTimeSeries': {
+          const action: ChartAction = {
+            id: actionId,
+            type: 'chart',
+            timestamp: Date.now(),
+            status: 'completed',
+            query: input,
+            title: `Emissions Over Time: ${result.region}`,
+            chartType: 'line',
+            data: result.data || [],
+            xAxisLabel: 'Year',
+            yAxisLabel: 'Emissions (tons CO2e)',
+            description: result.sector ? `Sector: ${result.sector}` : undefined,
+          }
+          setActions(prev => [action, ...prev])
+          setActiveActionId(action.id)
+          break
+        }
+        
+        case 'compareRegions': {
+          const action: ChartAction = {
+            id: actionId,
+            type: 'chart',
+            timestamp: Date.now(),
+            status: 'completed',
+            query: input,
+            title: 'Region Comparison',
+            chartType: 'bar',
+            data: result.comparisonData?.map((item: any) => ({
+              label: item.region,
+              value: item.value,
+            })) || [],
+            xAxisLabel: 'Region',
+            yAxisLabel: result.metric || 'Value',
+          }
+          setActions(prev => [action, ...prev])
+          setActiveActionId(action.id)
+          break
+        }
+        
+        case 'answerQuestion': {
+          // Update the existing question action with the answer
+          setActions(prev => prev.map(action => {
+            if (action.type === 'question' && action.status === 'in_progress') {
+              const lastMessage = messages[messages.length - 1]
+              const textParts = lastMessage?.parts?.filter((p: any) => p.type === 'text') || []
+              const answerText = textParts.map((p: any) => p.text).join('') || 'No answer provided'
+              
+              return {
+                ...action,
+                status: 'completed',
+                answer: answerText,
+              } as QuestionAction
+            }
+            return action
+          }))
+          break
+        }
+      }
+    } catch (error) {
+      console.error('Error processing tool result:', error)
+      toast.error('Failed to create action')
+    }
+  }
+
+  const addMapMarkers = (locations: LocationPoint[]) => {
+    if (!map.current) return
+    
+    // Clear existing markers
+    markersRef.current.forEach(marker => marker.remove())
+    markersRef.current = []
+    
+    // Add new markers
+    locations.forEach((location, index) => {
+      if (!location.coordinates || location.coordinates.length !== 2) return
+      
+      const el = document.createElement('div')
+      el.className = 'custom-marker'
+      el.style.cssText = `
+        width: 32px;
+        height: 32px;
+        background-color: #ef4444;
+        border: 2px solid white;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        font-size: 12px;
+        font-weight: bold;
+        cursor: pointer;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+      `
+      el.textContent = (index + 1).toString()
+      
+      const marker = new mapboxgl.Marker(el)
+        .setLngLat(location.coordinates as [number, number])
+        .setPopup(
+          new mapboxgl.Popup({ offset: 25 })
+            .setHTML(`
+              <div style="padding: 8px;">
+                <h3 style="font-weight: bold; margin-bottom: 4px;">${location.name}</h3>
+                ${location.emissions ? `<p style="font-size: 12px;">Emissions: ${location.emissions.toLocaleString()} tons</p>` : ''}
+                ${location.sector ? `<p style="font-size: 12px;">Sector: ${location.sector}</p>` : ''}
+              </div>
+            `)
+        )
+        .addTo(map.current!)
+      
+      markersRef.current.push(marker)
+    })
+  }
+
+  const focusMapOnLocations = (locations: LocationPoint[]) => {
+    if (!map.current || locations.length === 0) return
+    
+    const validLocations = locations.filter(loc => loc.coordinates && loc.coordinates.length === 2)
+    if (validLocations.length === 0) return
+    
+    if (validLocations.length === 1) {
+      // Single location - fly to it
+      map.current.flyTo({
+        center: validLocations[0].coordinates as [number, number],
+        zoom: 12,
+        duration: 1500
+      })
+    } else {
+      // Multiple locations - fit bounds
+      const bounds = new mapboxgl.LngLatBounds()
+      validLocations.forEach(loc => {
+        bounds.extend(loc.coordinates as [number, number])
+      })
+      map.current.fitBounds(bounds, {
+        padding: 100,
+        duration: 1500,
+        maxZoom: 10
+      })
+    }
+  }
+
+  const handleLocationClick = (location: LocationPoint) => {
+    if (!map.current || !location.coordinates) return
+    
+    map.current.flyTo({
+      center: location.coordinates as [number, number],
+      zoom: 13,
+      duration: 1000
+    })
+    
+    // Find and open the marker's popup
+    const marker = markersRef.current.find(m => {
+      const lngLat = m.getLngLat()
+      return lngLat.lng === location.coordinates[0] && lngLat.lat === location.coordinates[1]
+    })
+    marker?.togglePopup()
+  }
+
+  const handleActionClick = (actionId: string) => {
+    setActiveActionId(actionId)
+    const action = actions.find(a => a.id === actionId)
+    
+    if (action?.type === 'location_list') {
+      focusMapOnLocations(action.locations)
+    }
+  }
+
+  const handleActionDelete = (actionId: string) => {
+    setActions(prev => prev.filter(a => a.id !== actionId))
+    if (activeActionId === actionId) {
+      setActiveActionId(null)
+    }
+  }
+
+  const handleClearAll = () => {
+    setActions([])
+    setActiveActionId(null)
+    markersRef.current.forEach(marker => marker.remove())
+    markersRef.current = []
   }
 
   const handleStateSelect = (stateName: string) => {
-    // Set selected state name immediately
     setSelectedStateName(stateName)
     
     if (!map.current) return
@@ -103,7 +391,7 @@ export default function Page() {
     if (stateData) {
       map.current.flyTo({ center: stateData.center as [number, number], zoom: stateData.zoom, duration: 1500, essential: true })
     }
-    // update feature-state
+    
     if (selectedStateId !== null) {
       map.current.setFeatureState({ source: 'states', sourceLayer: 'states', id: selectedStateId }, { selected: false })
     }
@@ -116,28 +404,26 @@ export default function Page() {
   }
 
   React.useEffect(() => {
-    if (map.current) return // initialize map only once
+    if (map.current) return
     if (!mapContainer.current) return
 
-    // Replace with your actual Mapbox access token
     mapboxgl.accessToken = process.env.NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN || 'YOUR_MAPBOX_ACCESS_TOKEN'
 
     map.current = new mapboxgl.Map({
       container: mapContainer.current,
-      style: 'mapbox://styles/mapbox/light-v10', // Monochrome light - perfect for overlaying climate data
-      center: [-91.9623, 30.9843], // Louisiana center [lng, lat]
-      zoom: 6.5, // Louisiana zoom level
-      projection: 'mercator' // flat projection (default)
+      style: 'mapbox://styles/mapbox/light-v10',
+      center: [-91.9623, 30.9843],
+      zoom: 6.5,
+      projection: 'mercator'
     })
 
-    // Add navigation controls to top-left to avoid conflict with right sidebar trigger
     map.current.addControl(new mapboxgl.NavigationControl(), 'top-left')
 
     map.current.on('load', () => {
       if (!map.current) return
-      // Add US states vector source
+      
       map.current.addSource('states', { type: 'vector', url: 'mapbox://mapbox.us_census_states_2015' })
-      // Layer to fill states
+      
       map.current.addLayer({
         id: 'state-fills',
         type: 'fill',
@@ -147,13 +433,13 @@ export default function Page() {
           'fill-color': [
             'case',
             ['boolean', ['feature-state', 'selected'], false],
-            '#1E3A8A', // blue-black highlight
-            '#E0E0E0'  // lighter grey for default states
+            '#1E3A8A',
+            '#E0E0E0'
           ],
           'fill-opacity': 0.6
         }
       })
-      // borders
+      
       map.current.addLayer({
         id: 'state-borders',
         type: 'line',
@@ -163,8 +449,8 @@ export default function Page() {
           'line-color': [
             'case',
             ['boolean', ['feature-state', 'selected'], false],
-            '#1E3A8A', // blue-black for selected border
-            '#888888'  // default gray
+            '#1E3A8A',
+            '#888888'
           ],
           'line-width': [
             'case',
@@ -175,7 +461,6 @@ export default function Page() {
         }
       })
 
-      // Automatically select and highlight Louisiana on load
       const features = map.current.querySourceFeatures('states', { 
         sourceLayer: 'states', 
         filter: ['==', ['get', 'name'], 'Louisiana'] 
@@ -188,9 +473,6 @@ export default function Page() {
           { selected: true }
         )
       }
-
-      // Note: County data will be loaded on-demand when a state is selected
-      // This avoids loading heavy data upfront
     })
 
     return () => {
@@ -198,19 +480,15 @@ export default function Page() {
     }
   }, [])
 
-  // Handle map resize when window or container size changes
   React.useEffect(() => {
     const handleResize = () => {
-      // Small delay to ensure DOM has updated
       setTimeout(() => {
         map.current?.resize()
       }, 200)
     }
 
-    // Listen for resize events
     window.addEventListener('resize', handleResize)
     
-    // Create a ResizeObserver to watch the container
     const resizeObserver = new ResizeObserver(handleResize)
     if (mapContainer.current) {
       resizeObserver.observe(mapContainer.current)
@@ -222,20 +500,17 @@ export default function Page() {
     }
   }, [])
 
-  // Resize map when sidebar opens/closes
   React.useEffect(() => {
     setTimeout(() => {
       map.current?.resize()
-    }, 300) // Wait for transition to complete
+    }, 300)
   }, [isRightSidebarOpen])
 
-  // Toggle counties visibility and load county data for selected state
   React.useEffect(() => {
     if (!map.current) return
     
     const loadAndShowCounties = async () => {
       if (!map.current || !showCounties || !selectedStateName) {
-        // Reset hover state when hiding counties
         if (hoveredCountyIdRef.current !== null && map.current) {
           map.current.setFeatureState(
             { source: 'counties', id: hoveredCountyIdRef.current },
@@ -243,7 +518,6 @@ export default function Page() {
           )
           hoveredCountyIdRef.current = null
         }
-        // Hide counties if toggle is off or no state selected
         if (map.current?.getLayer('county-borders')) {
           map.current.setLayoutProperty('county-borders', 'visibility', 'none')
         }
@@ -253,7 +527,6 @@ export default function Page() {
         return
       }
 
-      // Map state names to FIPS codes
       const stateFips: Record<string, string> = {
         'Alabama': '01', 'Alaska': '02', 'Arizona': '04', 'Arkansas': '05',
         'California': '06', 'Colorado': '08', 'Connecticut': '09', 'Delaware': '10',
@@ -274,14 +547,11 @@ export default function Page() {
       if (!fipsCode) return
 
       try {
-        // Check if source already exists
         if (!map.current.getSource('counties')) {
-          // Load county boundaries from US Census Bureau
           const url = `https://raw.githubusercontent.com/plotly/datasets/master/geojson-counties-fips.json`
           const response = await fetch(url)
           const geojson = await response.json()
           
-          // Filter counties for selected state
           const stateCounties = {
             type: 'FeatureCollection' as const,
             features: geojson.features.filter((f: any) => 
@@ -294,7 +564,6 @@ export default function Page() {
             data: stateCounties as any
           })
 
-          // Add fill layer
           map.current.addLayer({
             id: 'county-fills',
             type: 'fill',
@@ -303,19 +572,18 @@ export default function Page() {
               'fill-color': [
                 'case',
                 ['boolean', ['feature-state', 'hover'], false],
-                '#3B82F6', // blue on hover
-                '#088'     // default teal
+                '#3B82F6',
+                '#088'
               ],
               'fill-opacity': [
                 'case',
                 ['boolean', ['feature-state', 'hover'], false],
-                0.4,  // more visible on hover
-                0.15  // default opacity
+                0.4,
+                0.15
               ]
             }
           })
 
-          // Add border layer
           map.current.addLayer({
             id: 'county-borders',
             type: 'line',
@@ -324,31 +592,28 @@ export default function Page() {
               'line-color': [
                 'case',
                 ['boolean', ['feature-state', 'hover'], false],
-                '#3B82F6', // blue on hover
-                '#088'     // default teal
+                '#3B82F6',
+                '#088'
               ],
               'line-width': [
                 'case',
                 ['boolean', ['feature-state', 'hover'], false],
-                2,    // thicker on hover
-                1.5   // default width
+                2,
+                1.5
               ],
               'line-opacity': 0.9
             }
           })
 
-          // Add mouse event listeners for hover effect
           map.current.on('mousemove', 'county-fills', (e) => {
             if (!map.current) return
             if (e.features && e.features.length > 0) {
-              // Remove hover from previous county
               if (hoveredCountyIdRef.current !== null) {
                 map.current.setFeatureState(
                   { source: 'counties', id: hoveredCountyIdRef.current },
                   { hover: false }
                 )
               }
-              // Set hover on current county
               const newId = e.features[0].id
               if (newId !== undefined) {
                 hoveredCountyIdRef.current = newId
@@ -358,7 +623,6 @@ export default function Page() {
                 )
               }
             }
-            // Change cursor to pointer
             map.current.getCanvas().style.cursor = 'pointer'
           })
 
@@ -371,11 +635,9 @@ export default function Page() {
               )
               hoveredCountyIdRef.current = null
             }
-            // Reset cursor
             map.current.getCanvas().style.cursor = ''
           })
         } else {
-          // Update existing source with new state's counties
           const url = `https://raw.githubusercontent.com/plotly/datasets/master/geojson-counties-fips.json`
           const response = await fetch(url)
           const geojson = await response.json()
@@ -390,7 +652,6 @@ export default function Page() {
           const source = map.current.getSource('counties') as mapboxgl.GeoJSONSource
           source.setData(stateCounties as any)
 
-          // Show layers
           if (map.current.getLayer('county-borders')) {
             map.current.setLayoutProperty('county-borders', 'visibility', 'visible')
           }
@@ -470,45 +731,73 @@ export default function Page() {
               <path d="M15 3v18" />
             </svg>
           </button>
+          
           {/* Prompt Input - centered at bottom */}
           <div className="absolute bottom-8 left-1/2 -translate-x-1/2 z-10 w-full max-w-xl px-4">
-            <PromptInput
-              value={input}
-              onValueChange={handleValueChange}
-              isLoading={isLoading}
-              onSubmit={handleSubmit}
-              className="w-full"
-            >
-              <PromptInputTextarea placeholder="Ask about climate data..." />
-              <PromptInputActions className="justify-end pt-2">
-                <PromptInputAction
-                  tooltip={isLoading ? "Stop generation" : "Send message"}
-                >
-                  <Button
-                    variant="default"
-                    size="icon"
-                    className="h-8 w-8 rounded-full"
-                    onClick={handleSubmit}
+            <form onSubmit={handleSubmit}>
+              <PromptInput
+                value={input}
+                onValueChange={setInput}
+                isLoading={isLoading}
+                onSubmit={handleSubmit}
+                className="w-full"
+              >
+                <PromptInputTextarea 
+                  placeholder="Ask about climate data..." 
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault()
+                      handleSubmit()
+                    }
+                  }}
+                />
+                <PromptInputActions className="justify-end pt-2">
+                  <PromptInputAction
+                    tooltip={isLoading ? "Stop generation" : "Send message"}
                   >
-                    {isLoading ? (
-                      <Square className="size-5 fill-current" />
-                    ) : (
-                      <ArrowUp className="size-5" />
-                    )}
-                  </Button>
-                </PromptInputAction>
-              </PromptInputActions>
-            </PromptInput>
+                    <Button
+                      type="button"
+                      variant="default"
+                      size="icon"
+                      className="h-8 w-8 rounded-full"
+                      onClick={(e) => {
+                        e.preventDefault()
+                        if (isLoading) {
+                          stop()
+                        } else {
+                          handleSubmit()
+                        }
+                      }}
+                    >
+                      {isLoading ? (
+                        <Square className="size-5 fill-current" />
+                      ) : (
+                        <ArrowUp className="size-5" />
+                      )}
+                    </Button>
+                  </PromptInputAction>
+                </PromptInputActions>
+              </PromptInput>
+            </form>
           </div>
         </div>
+        
+        {/* Right Sidebar */}
         <div 
           className={`h-full border-l bg-background flex-shrink-0 transition-all duration-300 ease-in-out ${
             isRightSidebarOpen ? 'w-80' : 'w-0 border-l-0'
           }`}
         >
           {isRightSidebarOpen && (
-            <div className="h-full w-80 overflow-auto p-4">
-              {/* Empty sidebar - content will be added later */}
+            <div className="h-full w-80">
+              <CopilotRightSidebar
+                actions={actions}
+                activeActionId={activeActionId}
+                onActionClick={handleActionClick}
+                onActionDelete={handleActionDelete}
+                onLocationClick={handleLocationClick}
+                onClearAll={handleClearAll}
+              />
             </div>
           )}
         </div>
@@ -516,4 +805,3 @@ export default function Page() {
     </LayoutWrapper>
   )
 }
-
