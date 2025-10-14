@@ -29,10 +29,10 @@ export function LayoutWrapper({ activePage, title, children, headerActions }: La
       }
     >
       <AppSidebar variant="inset" activePage={activePage} />
-      <SidebarInset>
+      <SidebarInset className="flex flex-col h-screen">
         <SiteHeader title={title} headerActions={headerActions} />
-        <div className="flex flex-1 flex-col overflow-hidden">
-          <div className="@container/main flex flex-1 flex-col">
+        <div className="flex flex-1 flex-col overflow-hidden min-h-0">
+          <div className="@container/main flex flex-1 flex-col min-h-0">
             {children}
           </div>
         </div>

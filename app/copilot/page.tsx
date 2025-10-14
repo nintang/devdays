@@ -19,7 +19,7 @@ import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { useChat } from "@ai-sdk/react"
 import { DefaultChatTransport } from "ai"
-import { Action, LocationPoint, LocationListAction, QuestionAction, ChartAction, StatisticAction } from "@/lib/types/actions"
+import { Action, LocationPoint, LocationListAction, QuestionAction, ChartAction, StatisticAction, FacilitySummaryAction } from "@/lib/types/actions"
 import { toast } from "sonner"
 
 // US State coordinates for focusing
@@ -83,6 +83,8 @@ export default function Page() {
   const markersRef = React.useRef<mapboxgl.Marker[]>([])
   
   const [isRightSidebarOpen, setIsRightSidebarOpen] = React.useState(true)
+  const [sidebarWidth, setSidebarWidth] = React.useState(384) // 384px = w-96
+  const [isResizing, setIsResizing] = React.useState(false)
   const [selectedStateId, setSelectedStateId] = React.useState<string | number | null>(null)
   const [selectedStateName, setSelectedStateName] = React.useState<string | null>('Louisiana')
   const [showCounties, setShowCounties] = React.useState(false)
@@ -215,6 +217,28 @@ export default function Page() {
         }
         
         case 'getEmissionsData': {
+          // Generate sector colors for legend
+          const sectorColors: Record<string, string> = {}
+          const colorPalette = [
+            '#ef4444', // red
+            '#f97316', // orange
+            '#f59e0b', // amber
+            '#84cc16', // lime
+            '#10b981', // emerald
+            '#06b6d4', // cyan
+            '#3b82f6', // blue
+            '#8b5cf6', // violet
+            '#ec4899', // pink
+            '#f43f5e', // rose
+          ]
+          
+          const uniqueSectors = [...new Set((result.locations || []).map((loc: any) => loc.sector))]
+          uniqueSectors.forEach((sector: any, idx) => {
+            if (sector) {
+              sectorColors[sector] = colorPalette[idx % colorPalette.length]
+            }
+          })
+
           const action: StatisticAction = {
             id: actionId,
             type: 'statistic',
@@ -238,10 +262,23 @@ export default function Page() {
               }] : []),
             ],
             description: result.sector ? `Sector: ${result.sector}` : undefined,
+            breakdown: result.breakdown || [],
+            locations: result.locations || [],
+            sectorColors,
           }
           setActions(prev => [action, ...prev])
           setActiveActionId(action.id)
           completeQuestionAction()
+
+          // Plot locations on map with color coding
+          if (result.locations && result.locations.length > 0) {
+            const locations = result.locations.map((loc: any) => ({
+              ...loc,
+              color: sectorColors[loc.sector] || '#3b82f6',
+            }))
+            addMapMarkers(locations)
+            focusMapOnLocations(locations)
+          }
           break
         }
         
@@ -326,12 +363,14 @@ export default function Page() {
     locations.forEach((location, index) => {
       if (!location.coordinates || location.coordinates.length !== 2) return
       
+      const markerColor = (location as any).color || '#ef4444'  // Use location color or default to red
+      
       const el = document.createElement('div')
       el.className = 'custom-marker'
       el.style.cssText = `
         width: 32px;
         height: 32px;
-        background-color: #ef4444;
+        background-color: ${markerColor};
         border: 2px solid white;
         border-radius: 50%;
         display: flex;
@@ -345,18 +384,57 @@ export default function Page() {
       `
       el.textContent = (index + 1).toString()
       
+      const popup = new mapboxgl.Popup({ offset: 25 })
+        .setHTML(`
+          <div style="padding: 12px; min-width: 220px;">
+            <h3 style="font-weight: bold; margin-bottom: 8px; font-size: 14px;">${location.name}</h3>
+            ${location.emissions ? `<p style="font-size: 12px; margin-bottom: 4px; color: #666;">Emissions: ${location.emissions.toLocaleString()} tons CO2e</p>` : ''}
+            ${location.sector ? `<p style="font-size: 12px; margin-bottom: 8px; color: #666;">Sector: ${location.sector}</p>` : ''}
+            <button 
+              id="learn-more-${location.id}" 
+              style="
+                width: 100%;
+                padding: 8px 12px;
+                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                color: white;
+                border: none;
+                border-radius: 6px;
+                font-size: 12px;
+                font-weight: 600;
+                cursor: pointer;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 6px;
+                transition: all 0.2s;
+              "
+              onmouseover="this.style.transform='translateY(-1px)'; this.style.boxShadow='0 4px 12px rgba(102,126,234,0.4)'"
+              onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='none'"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+                <line x1="12" y1="17" x2="12.01" y2="17"></line>
+              </svg>
+              Learn More with AI
+            </button>
+          </div>
+        `)
+
+      // Add click listener after popup opens
+      popup.on('open', () => {
+        const button = document.getElementById(`learn-more-${location.id}`)
+        if (button) {
+          button.onclick = () => {
+            handleFacilityResearch(location)
+            popup.remove()
+          }
+        }
+      })
+
       const marker = new mapboxgl.Marker(el)
         .setLngLat(location.coordinates as [number, number])
-        .setPopup(
-          new mapboxgl.Popup({ offset: 25 })
-            .setHTML(`
-              <div style="padding: 8px;">
-                <h3 style="font-weight: bold; margin-bottom: 4px;">${location.name}</h3>
-                ${location.emissions ? `<p style="font-size: 12px;">Emissions: ${location.emissions.toLocaleString()} tons</p>` : ''}
-                ${location.sector ? `<p style="font-size: 12px;">Sector: ${location.sector}</p>` : ''}
-              </div>
-            `)
-        )
+        .setPopup(popup)
         .addTo(map.current!)
       
       markersRef.current.push(marker)
@@ -387,6 +465,65 @@ export default function Page() {
         duration: 1500,
         maxZoom: 10
       })
+    }
+  }
+
+  const handleFacilityResearch = async (location: LocationPoint) => {
+    const actionId = `facility-research-${Date.now()}`
+    
+    // Create pending action
+    const pendingAction: FacilitySummaryAction = {
+      id: actionId,
+      type: 'facility_summary',
+      timestamp: Date.now(),
+      status: 'in_progress',
+      query: `Research ${location.name}`,
+      facilityName: location.name,
+      location,
+      summary: 'Researching facility information...',
+    }
+    setActions(prev => [pendingAction, ...prev])
+    setActiveActionId(actionId)
+
+    try {
+      const response = await fetch('/api/facility-research', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          facilityName: location.name,
+          sector: location.sector,
+          coordinates: location.coordinates,
+          emissions: location.emissions,
+        }),
+      })
+
+      if (!response.ok) throw new Error('Failed to research facility')
+
+      const data = await response.json()
+
+      // Update with completed action
+      setActions(prev => prev.map(action => 
+        action.id === actionId
+          ? {
+              ...action,
+              status: 'completed' as const,
+              summary: data.summary,
+              sources: data.sources,
+              keyFacts: data.keyFacts,
+            }
+          : action
+      ))
+    } catch (error) {
+      console.error('Facility research error:', error)
+      setActions(prev => prev.map(action =>
+        action.id === actionId
+          ? {
+              ...action,
+              status: 'error' as const,
+              error: 'Failed to research facility. Please try again.',
+            }
+          : action
+      ))
     }
   }
 
@@ -530,7 +667,9 @@ export default function Page() {
   React.useEffect(() => {
     const handleResize = () => {
       setTimeout(() => {
-        map.current?.resize()
+        if (map.current && map.current.loaded()) {
+          map.current.resize()
+        }
       }, 200)
     }
 
@@ -549,9 +688,49 @@ export default function Page() {
 
   React.useEffect(() => {
     setTimeout(() => {
-      map.current?.resize()
+      if (map.current && map.current.loaded()) {
+        map.current.resize()
+      }
     }, 300)
-  }, [isRightSidebarOpen])
+  }, [isRightSidebarOpen, sidebarWidth])
+
+  // Handle sidebar resizing
+  React.useEffect(() => {
+    const handleMouseMove = (e: MouseEvent) => {
+      if (!isResizing) return
+      
+      const newWidth = window.innerWidth - e.clientX
+      const minWidth = 300
+      const maxWidth = Math.min(800, window.innerWidth * 0.6)
+      
+      if (newWidth >= minWidth && newWidth <= maxWidth) {
+        setSidebarWidth(newWidth)
+      }
+    }
+
+    const handleMouseUp = () => {
+      setIsResizing(false)
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+    }
+
+    if (isResizing) {
+      document.body.style.cursor = 'col-resize'
+      document.body.style.userSelect = 'none'
+      document.addEventListener('mousemove', handleMouseMove)
+      document.addEventListener('mouseup', handleMouseUp)
+    }
+
+    return () => {
+      document.removeEventListener('mousemove', handleMouseMove)
+      document.removeEventListener('mouseup', handleMouseUp)
+    }
+  }, [isResizing])
+
+  const handleResizeStart = (e: React.MouseEvent) => {
+    e.preventDefault()
+    setIsResizing(true)
+  }
 
   React.useEffect(() => {
     if (!map.current) return
@@ -753,11 +932,11 @@ export default function Page() {
         </>
       }
     >
-      <div className="flex flex-1 w-full h-full overflow-hidden">
-        <div className="flex-1 w-full h-full relative">
+      <div className="flex flex-1 w-full min-h-0 overflow-hidden">
+        <div className="flex-1 w-full relative min-h-0 h-full">
           <div 
             ref={mapContainer} 
-            className="w-full h-full"
+            className="absolute inset-0 w-full h-full"
           />
           <button
             onClick={() => setIsRightSidebarOpen(!isRightSidebarOpen)}
@@ -828,12 +1007,29 @@ export default function Page() {
         
         {/* Right Sidebar */}
         <div 
-          className={`h-full border-l bg-background flex-shrink-0 transition-all duration-300 ease-in-out ${
-            isRightSidebarOpen ? 'w-96' : 'w-0 border-l-0'
+          className={`border-l bg-background flex-shrink-0 relative min-h-0 ${
+            isRightSidebarOpen ? '' : 'w-0 border-l-0'
           }`}
+          style={isRightSidebarOpen ? { width: `${sidebarWidth}px` } : undefined}
         >
           {isRightSidebarOpen && (
-            <div className="h-full w-96">
+            <>
+              {/* Resize Handle */}
+              <div
+                className="absolute left-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-blue-500 transition-colors group z-50 flex items-center justify-center"
+                onMouseDown={handleResizeStart}
+              >
+                {/* Wider hit area */}
+                <div className="absolute left-0 top-0 bottom-0 w-4 -translate-x-1/2" />
+                
+                {/* Visual grip handle */}
+                <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-border group-hover:bg-blue-500 rounded-full p-1.5 shadow-sm transition-colors pointer-events-none">
+                  <div className="flex flex-col gap-1">
+                    <div className="w-0.5 h-3 bg-background/80 rounded-full"></div>
+                    <div className="w-0.5 h-3 bg-background/80 rounded-full"></div>
+                  </div>
+                </div>
+              </div>
               <CopilotRightSidebar
                 actions={actions}
                 activeActionId={activeActionId}
@@ -842,7 +1038,7 @@ export default function Page() {
                 onLocationClick={handleLocationClick}
                 onClearAll={handleClearAll}
               />
-            </div>
+            </>
           )}
         </div>
       </div>

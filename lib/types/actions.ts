@@ -9,7 +9,8 @@ export const ActionType = z.enum([
   "question",
   "chart",
   "statistic",
-  "map_layer"
+  "map_layer",
+  "facility_summary"
 ])
 export type ActionType = z.infer<typeof ActionType>
 
@@ -31,6 +32,7 @@ export interface LocationPoint {
   emissions?: number
   sector?: string
   properties?: Record<string, any>
+  color?: string  // For sector-based color coding
 }
 
 // Location list action - for lists of places
@@ -79,11 +81,20 @@ export interface StatisticMetric {
   trend?: "up" | "down" | "stable"
 }
 
+export interface BreakdownItem {
+  Sector: string
+  Emissions: number
+  AssetCount: number
+}
+
 export interface StatisticAction extends ActionBase {
   type: "statistic"
   title: string
   metrics: StatisticMetric[]
   description?: string
+  breakdown?: BreakdownItem[]
+  locations?: LocationPoint[]  // For plotting on map
+  sectorColors?: Record<string, string>  // For legend
 }
 
 // Map layer action - for heatmaps and overlays
@@ -97,6 +108,20 @@ export interface MapLayerAction extends ActionBase {
   description?: string
 }
 
+// Facility summary action - for detailed facility research
+export interface FacilitySummaryAction extends ActionBase {
+  type: "facility_summary"
+  facilityName: string
+  location?: LocationPoint
+  summary: string
+  sources?: Array<{
+    title: string
+    url: string
+    snippet?: string
+  }>
+  keyFacts?: string[]
+}
+
 // Union type for all actions
 export type Action =
   | LocationListAction
@@ -104,4 +129,5 @@ export type Action =
   | ChartAction
   | StatisticAction
   | MapLayerAction
+  | FacilitySummaryAction
 

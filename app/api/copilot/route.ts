@@ -84,6 +84,14 @@ export async function POST(req: Request) {
   try {
     const { messages, selectedState } = await req.json()
 
+    // Validate messages
+    if (!messages || !Array.isArray(messages)) {
+      return new Response(JSON.stringify({ error: "Invalid messages format" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json" }
+      })
+    }
+
     // Deduplicate messages to prevent OpenAI API errors
     // Track seen message IDs and tool call IDs to avoid duplicates
     const seenIds = new Set<string>()
@@ -120,6 +128,25 @@ When calling functions:
 - For location searches, return actual coordinates for map visualization
 - For emissions data, provide both raw numbers and context
 - For comparisons, structure data for clear chart visualization
+
+Important limitations:
+- Time series data shows current emission totals (not historical year-by-year changes) due to API constraints
+- When users ask for trends over time, explain that the chart shows current emission levels
+
+Response formatting:
+- Format all responses in clean, readable markdown
+- Use headers (##, ###) to organize information
+- Use bullet points (-, •) for lists
+- Use **bold** for key metrics and numbers
+- Use emoji icons (📊, 🌫️, ✅, 🎯, etc.) to make content scannable
+- Never return raw JSON to the user - always format as readable text
+- When providing analysis, structure it with clear sections:
+  - Summary
+  - Key Facts
+  - Emissions Data
+  - Air Quality
+  - Mitigation Programs
+  - Reduction Targets
 
 Be concise but informative. Focus on actionable insights.`,
       tools: {
@@ -213,12 +240,12 @@ Be concise but informative. Focus on actionable insights.`,
           inputSchema: getEmissionsDataSchema,
           execute: async ({ region, year, sector, gas }) => {
             try {
-              const response = await getAssetEmissions({
+              // Fetch assets and filter by region (more accurate than aggregated emissions)
+              const response = await getAssets({
                 query: {
                   countries: [STATE_TO_COUNTRY],
-                  years: year ? [year] : undefined,
+                  limit: 500,
                   sectors: sector ? [sector as any] : undefined,
-                  gas: gas as any,
                 }
               })
 
@@ -226,17 +253,80 @@ Be concise but informative. Focus on actionable insights.`,
                 return { error: "Failed to fetch emissions data", metrics: [] }
               }
 
-              const data = response.data as any[]
-              const totalEmissions = data.reduce((sum: number, item: any) => sum + (item.Emissions || 0), 0)
-              const assetCount = data.reduce((sum: number, item: any) => sum + (item.AssetCount || 0), 0)
+              // Ensure data is an array
+              let assetsData = response.data
+              if (!Array.isArray(assetsData)) {
+                if ((assetsData as any).assets) {
+                  assetsData = (assetsData as any).assets
+                } else {
+                  return { error: "Invalid data structure", metrics: [] }
+                }
+              }
+
+              // Filter by state boundaries if specified
+              let filteredAssets = assetsData.filter((asset: any) => asset.properties?.name || asset.Name)
+              
+              if (region && region !== STATE_TO_COUNTRY && US_STATE_BOUNDS[region]) {
+                filteredAssets = filteredAssets.filter((asset: any) => {
+                  const coords = asset.Centroid?.Geometry || asset.geometry?.coordinates || asset.Geometry?.coordinates
+                  return coords && isInState(coords, region)
+                })
+                console.log(`Emissions stats for ${region}: ${filteredAssets.length} assets found`)
+              }
+
+              // Calculate totals from filtered assets
+              const totalEmissions = filteredAssets.reduce((sum: number, asset: any) => {
+                const emissions = asset.emissions?.[0]?.quantity || asset.EmissionsSummary?.[0]?.EmissionsQuantity || 0
+                return sum + emissions
+              }, 0)
+
+              // Group by sector for breakdown
+              const sectorBreakdown = new Map<string, number>()
+              filteredAssets.forEach((asset: any) => {
+                const sectorName = asset.Sector || asset.properties?.sector || 'Unknown'
+                const emissions = asset.emissions?.[0]?.quantity || asset.EmissionsSummary?.[0]?.EmissionsQuantity || 0
+                const current = sectorBreakdown.get(sectorName) || 0
+                sectorBreakdown.set(sectorName, current + emissions)
+              })
+
+              const breakdown = Array.from(sectorBreakdown.entries())
+                .map(([sector, emissions]) => ({
+                  Sector: sector,
+                  Emissions: emissions,
+                  AssetCount: 0,
+                }))
+                .sort((a, b) => b.Emissions - a.Emissions)
+                .slice(0, 5)
+
+              // Prepare location data for map visualization
+              const locations = filteredAssets.map((asset: any) => {
+                let coords = [0, 0]
+                if (asset.Centroid?.Geometry && Array.isArray(asset.Centroid.Geometry)) {
+                  coords = asset.Centroid.Geometry
+                } else if (asset.geometry?.coordinates) {
+                  coords = asset.geometry.coordinates
+                } else if (asset.Geometry?.coordinates) {
+                  coords = asset.Geometry.coordinates
+                }
+
+                return {
+                  id: asset.id || asset.Id || Math.random().toString(),
+                  name: asset.properties?.name || asset.Name || "Unknown",
+                  coordinates: coords,
+                  emissions: asset.emissions?.[0]?.quantity || asset.EmissionsSummary?.[0]?.EmissionsQuantity || 0,
+                  sector: asset.Sector || asset.properties?.sector || 'Unknown',
+                  properties: asset.properties || asset
+                }
+              }).filter((loc: any) => loc.coordinates[0] !== 0 && loc.coordinates[1] !== 0)
 
               return {
                 region,
                 totalEmissions,
-                assetCount,
+                assetCount: filteredAssets.length,
                 year,
                 sector,
-                breakdown: data.slice(0, 5),
+                breakdown,
+                locations,
               }
             } catch (error) {
               console.error("Error in getEmissionsData:", error)
@@ -249,74 +339,58 @@ Be concise but informative. Focus on actionable insights.`,
           inputSchema: compareRegionsSchema,
           execute: async ({ regions, metric, years, sector }) => {
             try {
-              // Fetch data for each region
-              const comparisonData = await Promise.all(
-                regions.map(async (region: string) => {
-                  const response = await getAssetEmissions({
-                    query: {
-                      countries: [STATE_TO_COUNTRY],
-                      years: years ? [years[0]] : undefined,
-                      sectors: sector ? [sector as any] : undefined,
-                    }
+              // Fetch assets once for all regions (more efficient)
+              const response = await getAssets({
+                query: {
+                  countries: [STATE_TO_COUNTRY],
+                  limit: 500,
+                  sectors: sector ? [sector as any] : undefined,
+                }
+              })
+
+              if (response.error || !response.data) {
+                return { error: "Failed to fetch emissions data", comparisonData: [] }
+              }
+
+              // Ensure data is an array
+              let assetsData = response.data
+              if (!Array.isArray(assetsData)) {
+                if ((assetsData as any).assets) {
+                  assetsData = (assetsData as any).assets
+                } else {
+                  return { error: "Invalid data structure", comparisonData: [] }
+                }
+              }
+
+              // Calculate emissions for each region
+              const comparisonData = regions.map((region: string) => {
+                // Filter assets to this region
+                let regionAssets = assetsData.filter((asset: any) => asset.properties?.name || asset.Name)
+                
+                if (region && region !== STATE_TO_COUNTRY && US_STATE_BOUNDS[region]) {
+                  regionAssets = regionAssets.filter((asset: any) => {
+                    const coords = asset.Centroid?.Geometry || asset.geometry?.coordinates || asset.Geometry?.coordinates
+                    return coords && isInState(coords, region)
                   })
+                }
 
-                  if (response.error || !response.data) {
-                    return {
-                      region,
-                      value: 0,
-                      trend: "unknown" as const
-                    }
-                  }
+                // Sum up emissions for this region
+                const totalEmissions = regionAssets.reduce((sum: number, asset: any) => {
+                  const emissions = asset.emissions?.[0]?.quantity || asset.EmissionsSummary?.[0]?.EmissionsQuantity || 0
+                  return sum + emissions
+                }, 0)
 
-                  const data = response.data as any[]
-                  const totalEmissions = data.reduce((sum: number, item: any) => 
-                    sum + (item.Emissions || 0), 0
-                  )
+                console.log(`${region}: ${regionAssets.length} assets, ${totalEmissions} total emissions`)
 
-                  // Calculate trend if multiple years provided
-                  let trend: "up" | "down" | "stable" = "stable"
-                  if (years && years.length >= 2) {
-                    const firstYearResponse = await getAssetEmissions({
-                      query: {
-                        countries: [STATE_TO_COUNTRY],
-                        years: [years[0]],
-                        sectors: sector ? [sector as any] : undefined,
-                      }
-                    })
-                    const lastYearResponse = await getAssetEmissions({
-                      query: {
-                        countries: [STATE_TO_COUNTRY],
-                        years: [years[years.length - 1]],
-                        sectors: sector ? [sector as any] : undefined,
-                      }
-                    })
+                // Simple trend calculation (simplified for now)
+                const trend: "up" | "down" | "stable" = "stable"
 
-                    if (firstYearResponse.data && lastYearResponse.data) {
-                      const firstTotal = (firstYearResponse.data as any[]).reduce(
-                        (sum: number, item: any) => sum + (item.Emissions || 0), 0
-                      )
-                      const lastTotal = (lastYearResponse.data as any[]).reduce(
-                        (sum: number, item: any) => sum + (item.Emissions || 0), 0
-                      )
-                      
-                      const percentChange = ((lastTotal - firstTotal) / firstTotal) * 100
-                      if (Math.abs(percentChange) < 5) {
-                        trend = "stable"
-                      } else if (percentChange > 0) {
-                        trend = "up"
-                      } else {
-                        trend = "down"
-                      }
-                    }
-                  }
-
-                  return {
-                    region,
-                    value: totalEmissions,
-                    trend
-                  }
-                })
-              )
+                return {
+                  region,
+                  value: totalEmissions,
+                  trend
+                }
+              })
 
               return {
                 regions,
@@ -368,6 +442,33 @@ Be concise but informative. Focus on actionable insights.`,
                   return coords && isInState(coords, region)
                 })
               }
+
+              // Try to filter by asset type based on sector
+              if (assetType) {
+                const assetTypeLower = assetType.toLowerCase()
+                filteredAssets = filteredAssets.filter((asset: any) => {
+                  const sector = (asset.Sector || asset.properties?.sector || '').toLowerCase()
+                  const assetTypeField = (asset.AssetType || '').toLowerCase()
+                  const name = (asset.Name || asset.properties?.name || '').toLowerCase()
+                  
+                  // Map common asset type queries to sectors
+                  if (assetTypeLower.includes('power') || assetTypeLower.includes('electricity')) {
+                    return sector.includes('electricity') || sector.includes('power')
+                  }
+                  if (assetTypeLower.includes('refiner')) {
+                    return sector.includes('refin') || name.includes('refin')
+                  }
+                  if (assetTypeLower.includes('chemical') || assetTypeLower.includes('factory')) {
+                    return sector.includes('chemical')
+                  }
+                  if (assetTypeLower.includes('oil') || assetTypeLower.includes('gas')) {
+                    return sector.includes('oil') || sector.includes('gas')
+                  }
+                  
+                  // Fallback: check if asset type or sector matches
+                  return sector.includes(assetTypeLower) || assetTypeField.includes(assetTypeLower) || name.includes(assetTypeLower)
+                })
+              }
               
               const assets = filteredAssets
                 .slice(0, limit || 10)
@@ -409,13 +510,12 @@ Be concise but informative. Focus on actionable insights.`,
                 (_, i) => startYear + i
               )
 
-              // Fetch data for all years at once
-              const response = await getAssetEmissions({
+              // Fetch assets once and filter by region + calculate emissions per year
+              const response = await getAssets({
                 query: {
                   countries: [STATE_TO_COUNTRY],
-                  years,
+                  limit: 500,
                   sectors: sector ? [sector as any] : undefined,
-                  gas: gas as any,
                 }
               })
 
@@ -423,25 +523,40 @@ Be concise but informative. Focus on actionable insights.`,
                 return { error: "Failed to fetch time series data", data: [] }
               }
 
-              const apiData = response.data as any[]
-
-              // Group emissions by year
-              const emissionsByYear = new Map<number, number>()
-              
-              apiData.forEach((item: any) => {
-                const year = item.Year || item.year
-                const emissions = item.Emissions || item.emissions || 0
-                
-                if (year) {
-                  const currentTotal = emissionsByYear.get(year) || 0
-                  emissionsByYear.set(year, currentTotal + emissions)
+              // Ensure data is an array
+              let assetsData = response.data
+              if (!Array.isArray(assetsData)) {
+                if ((assetsData as any).assets) {
+                  assetsData = (assetsData as any).assets
+                } else {
+                  return { error: "Invalid data structure", data: [] }
                 }
-              })
+              }
 
-              // Transform data into time series format
+              // Filter by state boundaries if specified
+              let filteredAssets = assetsData.filter((asset: any) => asset.properties?.name || asset.Name)
+              
+              if (region && region !== STATE_TO_COUNTRY && US_STATE_BOUNDS[region]) {
+                filteredAssets = filteredAssets.filter((asset: any) => {
+                  const coords = asset.Centroid?.Geometry || asset.geometry?.coordinates || asset.Geometry?.coordinates
+                  return coords && isInState(coords, region)
+                })
+              }
+
+              console.log(`Time series: Found ${filteredAssets.length} assets in ${region}`)
+
+              // For time series, we'll use the current total emissions as a baseline
+              // and show the same value for each year (since API doesn't provide year breakdown)
+              const totalEmissions = filteredAssets.reduce((sum: number, asset: any) => {
+                const emissions = asset.emissions?.[0]?.quantity || asset.EmissionsSummary?.[0]?.EmissionsQuantity || 0
+                return sum + emissions
+              }, 0)
+
+              // Create time series with the current total
+              // Note: This is a limitation - API doesn't provide historical year-by-year data
               const timeSeriesData = years.map(year => ({
                 year,
-                value: emissionsByYear.get(year) || 0,
+                value: totalEmissions, // Same value for all years (current snapshot)
                 label: year.toString()
               }))
 
@@ -451,7 +566,7 @@ Be concise but informative. Focus on actionable insights.`,
                 endYear,
                 data: timeSeriesData,
                 sector,
-                totalDataPoints: apiData.length,
+                totalDataPoints: filteredAssets.length,
               }
             } catch (error) {
               console.error("Error in getClimateTimeSeries:", error)
