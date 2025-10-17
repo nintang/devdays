@@ -3,6 +3,7 @@
 import { QuestionAction } from "@/lib/types/actions"
 import { ActionCardWrapper } from "./action-card-wrapper"
 import { MessageCircle } from "lucide-react"
+import ReactMarkdown from "react-markdown"
 
 interface QuestionCardProps {
   action: QuestionAction
@@ -22,19 +23,17 @@ export function QuestionCard({
   return (
     <ActionCardWrapper
       title="Question"
-      description={action.question}
       status={action.status}
-      timestamp={action.timestamp}
       onDelete={onDelete}
       onRetry={onRetry}
       isActive={isActive}
       onClick={onClick}
+      compact={true}
     >
       <div className="space-y-3">
         <div className="flex items-start gap-2">
           <MessageCircle className="h-4 w-4 text-muted-foreground mt-0.5 flex-shrink-0" />
-          <div className="flex-1 space-y-2">
-            <p className="text-sm font-medium text-muted-foreground">Question:</p>
+          <div className="flex-1">
             <p className="text-sm">{action.question}</p>
           </div>
         </div>
@@ -42,9 +41,22 @@ export function QuestionCard({
           <div className="flex items-start gap-2 pl-6 border-l-2 border-primary/20">
             <div className="flex-1 space-y-2">
               <p className="text-sm font-medium text-primary">Answer:</p>
-              <p className="text-sm text-muted-foreground leading-relaxed whitespace-pre-wrap">
-                {action.answer}
-              </p>
+              <div className="text-sm text-muted-foreground leading-relaxed prose prose-sm dark:prose-invert max-w-none">
+                <ReactMarkdown
+                  components={{
+                    h2: ({ ...props }) => <h2 className="text-base font-semibold mt-4 mb-2" {...props} />,
+                    h3: ({ ...props }) => <h3 className="text-sm font-semibold mt-3 mb-1" {...props} />,
+                    ul: ({ ...props }) => <ul className="my-2 ml-4 list-disc" {...props} />,
+                    ol: ({ ...props }) => <ol className="my-2 ml-4 list-decimal" {...props} />,
+                    li: ({ ...props }) => <li className="my-1" {...props} />,
+                    p: ({ ...props }) => <p className="my-2" {...props} />,
+                    strong: ({ ...props }) => <strong className="font-semibold text-foreground" {...props} />,
+                    code: ({ ...props }) => <code className="bg-muted px-1 py-0.5 rounded text-xs" {...props} />,
+                  }}
+                >
+                  {action.answer}
+                </ReactMarkdown>
+              </div>
             </div>
           </div>
         )}
