@@ -16,7 +16,7 @@ export const maxDuration = 30
 const STATE_TO_COUNTRY = "USA" as const
 
 // Cache for US state gadmIds to avoid repeated API calls
-let stateGadmIdCache: Map<string, string> = new Map()
+const stateGadmIdCache: Map<string, string> = new Map()
 
 // Helper to get gadmId for a US state
 async function getStateGadmId(stateName: string): Promise<string | undefined> {
@@ -310,13 +310,13 @@ Be concise but informative. Focus on actionable insights.`,
               }
 
               // v7 API returns an array of sources directly
-              let sources = response.data
+              const sources = response.data
               if (!Array.isArray(sources)) {
                 return { error: "Invalid data structure", locations: [] }
               }
 
               // API already filters by gadmId if provided, so sources are already filtered
-              let filteredSources = sources.filter(source => source.name)
+              const filteredSources = sources.filter(source => source.name)
               
               // Sort by emissions (already sorted by API, but ensure it) and take top N
               const sortedSources = filteredSources
@@ -415,13 +415,13 @@ Be concise but informative. Focus on actionable insights.`,
               }
 
               // v7 API returns an array of sources directly
-              let sources = response.data
+              const sources = response.data
               if (!Array.isArray(sources)) {
                 return { error: "Invalid data structure", metrics: [] }
               }
 
               // API already filters by gadmId if provided
-              let filteredSources = sources.filter(source => source.name)
+              const filteredSources = sources.filter(source => source.name)
 
               // Calculate totals from filtered sources
               const totalEmissions = filteredSources.reduce((sum, source) => {
@@ -595,7 +595,7 @@ Be concise but informative. Focus on actionable insights.`,
               }
 
               // v7 API returns an array of sources directly
-              let sources = response.data
+              const sources = response.data
               if (!Array.isArray(sources)) {
                 return { error: "Invalid data structure", assets: [] }
               }

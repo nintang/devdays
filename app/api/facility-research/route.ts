@@ -2,11 +2,15 @@ import { NextRequest, NextResponse } from 'next/server'
 import { tavily } from '@tavily/core'
 import { openai } from '@ai-sdk/openai'
 import { generateText } from 'ai'
+import { researchFacility } from '@/lib/langchain/chains/facility-research'
 
 // Initialize Tavily client
 const tavilyClient = tavily({
   apiKey: process.env.TAVILY_API_KEY!,
 })
+
+// Check if we should use LangChain
+const USE_LANGCHAIN = process.env.USE_LANGCHAIN_FACILITY_RESEARCH === 'true'
 
 export async function POST(request: NextRequest) {
   try {
@@ -21,6 +25,28 @@ export async function POST(request: NextRequest) {
 
     console.log(`[Facility Research] Researching: ${facilityName}`)
 
+    // Use LangChain if enabled
+    if (USE_LANGCHAIN) {
+      console.log(`[Facility Research] Using LangChain chain`)
+      const result = await researchFacility({
+        facilityName,
+        sector,
+        coordinates,
+        emissions,
+      })
+
+      return NextResponse.json({
+        summary: result.summary,
+        keyFacts: result.keyFacts,
+        sources: result.sources?.map(source => ({
+          title: source,
+          url: '#',
+          snippet: source,
+        })) || [],
+      })
+    }
+
+    // Otherwise, use Tavily + Vercel AI SDK (existing implementation)
     // Construct search query
     const searchQuery = `${facilityName} ${sector || ''} facility emissions greenhouse gas operations environmental impact`
 

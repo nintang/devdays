@@ -101,10 +101,13 @@ export default function Page() {
   // Store the current question action ID for answer capture
   const currentQuestionIdRef = React.useRef<string | null>(null)
 
+  // Determine which backend to use (LangChain or Vercel AI SDK)
+  const useLangChain = process.env.NEXT_PUBLIC_USE_LANGCHAIN === 'true'
+  
   // AI Chat integration
   const { messages, sendMessage, status, stop } = useChat({
     transport: new DefaultChatTransport({
-      api: '/api/copilot',
+      api: useLangChain ? '/api/langchain-copilot' : '/api/copilot',
       body: {
         selectedState: selectedStateName,
       },
@@ -924,6 +927,11 @@ export default function Page() {
       title="Copilot"
       headerActions={
         <>
+          {useLangChain && (
+            <div className="px-2 py-1 text-xs font-medium bg-purple-100 dark:bg-purple-900 text-purple-700 dark:text-purple-300 rounded-md">
+              🔗 LangChain
+            </div>
+          )}
           <Select onValueChange={handleStateSelect} defaultValue="Louisiana">
             <SelectTrigger className="w-[180px]">
               <SelectValue placeholder="Focus on a state" />
