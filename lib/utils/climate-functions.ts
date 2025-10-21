@@ -10,6 +10,7 @@ export const searchTopPollutedPlacesSchema = z.object({
 
 export const getEmissionsDataSchema = z.object({
   region: z.string().describe("The region to query (state name, country code, etc.)"),
+  limit: z.number().optional().default(100).describe("Number of top emission sources to show on map (default: 100, user can request 'top 10', 'top 20', etc.)"),
   year: z.number().optional().describe("Specific year for emissions data"),
   sector: z.string().optional().describe("Specific sector to filter by"),
   gas: z.string().optional().describe("Type of gas (co2, ch4, n2o, co2e)"),

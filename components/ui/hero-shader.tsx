@@ -5,9 +5,10 @@ import type React from "react"
 import { useEffect, useRef, useState } from "react"
 import { MeshGradient as MeshGradientBase } from "@paper-design/shaders-react"
 
-// Cast to any so we can pass additional props like backgroundColor and wireframe not present in type defs
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const MeshGradient: any = MeshGradientBase;
+// Wrapper to handle backgroundColor and wireframe props without passing them to DOM
+const MeshGradient = ({ backgroundColor, wireframe, ...props }: any) => {
+  return <MeshGradientBase {...props} />
+}
 
 interface ShaderBackgroundProps {
   children: React.ReactNode

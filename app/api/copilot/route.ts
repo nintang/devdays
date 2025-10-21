@@ -8,12 +8,61 @@ import {
   getClimateTimeSeriesSchema,
   answerQuestionSchema,
 } from "@/lib/utils/climate-functions"
-import { getAssets } from "@/lib/api"
+import { sourcesRanked, sourceById, adminAreaSearch } from "@/lib/api"
 
 export const maxDuration = 30
 
 // Helper to map state names to country codes (USA focus)
 const STATE_TO_COUNTRY = "USA" as const
+
+// Cache for US state gadmIds to avoid repeated API calls
+let stateGadmIdCache: Map<string, string> = new Map()
+
+// Helper to get gadmId for a US state
+async function getStateGadmId(stateName: string): Promise<string | undefined> {
+  // Check cache first
+  const cacheKey = stateName.toLowerCase()
+  if (stateGadmIdCache.has(cacheKey)) {
+    const cachedId = stateGadmIdCache.get(cacheKey)
+    console.log(`Using cached gadmId for ${stateName}: ${cachedId}`)
+    return cachedId
+  }
+  
+  try {
+    // Search for the specific state by name
+    const response = await adminAreaSearch({
+      query: {
+        name: stateName,
+        level: 1,  // States are level 1
+        limit: 10
+      }
+    })
+    
+    if (response.data && Array.isArray(response.data) && response.data.length > 0) {
+      // Find the best match (should be first result, but verify it's in USA)
+      const usState = response.data.find(area => 
+        area.level_0_id === 'USA' && 
+        area.name?.toLowerCase().includes(stateName.toLowerCase())
+      )
+      
+      if (usState && usState.id) {
+        console.log(`Found state: ${usState.name} with gadmId: ${usState.id}`)
+        // Cache the result
+        stateGadmIdCache.set(cacheKey, usState.id)
+        return usState.id
+      } else {
+        console.warn(`State not found in USA: ${stateName}`)
+        return undefined
+      }
+    } else {
+      console.error(`No results found for state: ${stateName}`)
+      return undefined
+    }
+  } catch (err) {
+    console.error(`Failed to search for state ${stateName}:`, err)
+    return undefined
+  }
+}
 
 // US State bounding boxes for geographic filtering
 const US_STATE_BOUNDS: Record<string, { west: number; east: number; south: number; north: number }> = {
@@ -69,6 +118,60 @@ const US_STATE_BOUNDS: Record<string, { west: number; east: number; south: numbe
   'Wyoming': { west: -111.056, east: -104.052, south: 40.995, north: 45.006 },
 }
 
+// State abbreviation mapping
+const STATE_ABBREVIATIONS: Record<string, string> = {
+  'al': 'Alabama', 'ak': 'Alaska', 'az': 'Arizona', 'ar': 'Arkansas',
+  'ca': 'California', 'co': 'Colorado', 'ct': 'Connecticut', 'de': 'Delaware',
+  'fl': 'Florida', 'ga': 'Georgia', 'hi': 'Hawaii', 'id': 'Idaho',
+  'il': 'Illinois', 'in': 'Indiana', 'ia': 'Iowa', 'ks': 'Kansas',
+  'ky': 'Kentucky', 'la': 'Louisiana', 'me': 'Maine', 'md': 'Maryland',
+  'ma': 'Massachusetts', 'mi': 'Michigan', 'mn': 'Minnesota', 'ms': 'Mississippi',
+  'mo': 'Missouri', 'mt': 'Montana', 'ne': 'Nebraska', 'nv': 'Nevada',
+  'nh': 'New Hampshire', 'nj': 'New Jersey', 'nm': 'New Mexico', 'ny': 'New York',
+  'nc': 'North Carolina', 'nd': 'North Dakota', 'oh': 'Ohio', 'ok': 'Oklahoma',
+  'or': 'Oregon', 'pa': 'Pennsylvania', 'ri': 'Rhode Island', 'sc': 'South Carolina',
+  'sd': 'South Dakota', 'tn': 'Tennessee', 'tx': 'Texas', 'ut': 'Utah',
+  'vt': 'Vermont', 'va': 'Virginia', 'wa': 'Washington', 'wv': 'West Virginia',
+  'wi': 'Wisconsin', 'wy': 'Wyoming'
+}
+
+// Normalize region name to match US_STATE_BOUNDS keys
+function normalizeRegion(region: string): string | null {
+  if (!region) return null
+  
+  // Try exact match first (for proper case like "Louisiana")
+  if (region in US_STATE_BOUNDS) {
+    return region
+  }
+  
+  // Try case-insensitive match
+  const lowerRegion = region.toLowerCase()
+  
+  // Check if it's an abbreviation
+  if (lowerRegion.length === 2 && lowerRegion in STATE_ABBREVIATIONS) {
+    return STATE_ABBREVIATIONS[lowerRegion]
+  }
+  
+  // Try case-insensitive match against all keys
+  for (const key in US_STATE_BOUNDS) {
+    if (key.toLowerCase() === lowerRegion) {
+      return key
+    }
+  }
+  
+  // Try to match partial names (e.g., "new york" -> "New York")
+  const titleCased = region
+    .split(/\s+/)
+    .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(' ')
+  
+  if (titleCased in US_STATE_BOUNDS) {
+    return titleCased
+  }
+  
+  return null
+}
+
 // Helper to check if coordinates are within state bounds
 function isInState(coords: number[], stateName: string): boolean {
   const bounds = US_STATE_BOUNDS[stateName]
@@ -91,6 +194,14 @@ export async function POST(req: Request) {
       })
     }
 
+    // Validate message structure
+    if (messages.length === 0) {
+      return new Response(JSON.stringify({ error: "Messages array is empty" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json" }
+      })
+    }
+
     // Deduplicate messages to prevent OpenAI API errors
     // Track seen message IDs and tool call IDs to avoid duplicates
     const seenIds = new Set<string>()
@@ -105,6 +216,15 @@ export async function POST(req: Request) {
       seenIds.add(msgId)
       return true
     })
+
+    // Additional validation before converting
+    if (!deduplicatedMessages || deduplicatedMessages.length === 0) {
+      console.error("No messages after deduplication")
+      return new Response(JSON.stringify({ error: "No valid messages found" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json" }
+      })
+    }
 
     const result = streamText({
       model: openai("gpt-4o-mini"),
@@ -128,9 +248,22 @@ When calling functions:
 - For emissions data, provide both raw numbers and context
 - For comparisons, structure data for clear chart visualization
 
-Important limitations:
+**Default behavior for emissions queries:**
+- By default, show top 100 emission sources on the map
+- If user asks for "top 10" or "top 20", set limit parameter accordingly
+- Always mention how many sources are being displayed (e.g., "Showing top 100 emission sources...")
+
+**Support for "top N" queries:**
+- "Emissions in Louisiana" → shows top 100 sources (default)
+- "Top 10 emissions in Louisiana" → shows top 10 sources
+- "Show me the 5 biggest polluters in Texas" → shows top 5 sources
+- Extract the number from user's query and pass as limit parameter
+
+Important notes:
+- Region names are flexible: accepts "Louisiana", "louisiana", "LA", or "Louisiana"
 - Time series data shows current emission totals (not historical year-by-year changes) due to API constraints
 - When users ask for trends over time, explain that the chart shows current emission levels
+- Each emission source will appear as a colored marker on the map (color-coded by sector)
 
 Response formatting:
 - Format all responses in clean, readable markdown
@@ -154,12 +287,21 @@ Be concise but informative. Focus on actionable insights.`,
           inputSchema: searchTopPollutedPlacesSchema,
           execute: async ({ region, limit, sector }) => {
             try {
-              // Fetch more assets than needed since we'll filter by coordinates
-              const response = await getAssets({
+              // Normalize region name to handle case variations and abbreviations
+              const normalizedRegion = region ? normalizeRegion(region) : null
+              
+              // Get the gadmId for the region using the subdivisions endpoint
+              let gadmId: string | undefined = undefined
+              if (normalizedRegion) {
+                gadmId = await getStateGadmId(normalizedRegion)
+              }
+              
+              // Fetch sources using the gadmId for geographic filtering
+              const response = await sourcesRanked({
                 query: {
-                  countries: [STATE_TO_COUNTRY],
-                  limit: 500, // Get more assets to filter from
-                  sectors: sector ? [sector as any] : undefined,
+                  gadmId, // Use administrative area ID for filtering
+                  limit: limit ? limit * 10 : 500, // Get more sources to ensure we have enough
+                  sectors: sector ? [sector] : undefined,
                 }
               })
 
@@ -167,66 +309,76 @@ Be concise but informative. Focus on actionable insights.`,
                 return { error: "Failed to fetch emissions data", locations: [] }
               }
 
-              // Ensure data is an array
-              let assetsData = response.data
-              if (!Array.isArray(assetsData)) {
-                console.log("Response data structure:", JSON.stringify(response.data).substring(0, 200))
-                // If data has an 'assets' or 'results' property, use that
-                if ((assetsData as any).assets) {
-                  assetsData = (assetsData as any).assets
-                } else if ((assetsData as any).results) {
-                  assetsData = (assetsData as any).results
-                } else {
-                  return { error: "Invalid data structure", locations: [] }
-                }
+              // v7 API returns an array of sources directly
+              let sources = response.data
+              if (!Array.isArray(sources)) {
+                return { error: "Invalid data structure", locations: [] }
               }
 
-              // Filter by state boundaries if a specific region is requested
-              let filteredAssets = assetsData.filter((asset: any) => asset.properties?.name || asset.Name)
+              // API already filters by gadmId if provided, so sources are already filtered
+              let filteredSources = sources.filter(source => source.name)
               
-              if (region && region !== STATE_TO_COUNTRY && US_STATE_BOUNDS[region]) {
-                filteredAssets = filteredAssets.filter((asset: any) => {
-                  // Check if asset's centroid is within the state bounds
-                  const coords = asset.Centroid?.Geometry || asset.geometry?.coordinates || asset.Geometry?.coordinates
-                  return coords && isInState(coords, region)
-                })
-                console.log(`Filtered to ${filteredAssets.length} assets within ${region} boundaries`)
-              }
-              
-              // Sort by emissions and take top N
-              const sortedAssets = filteredAssets
-                .sort((a: any, b: any) => {
-                  const aEmissions = a.emissions?.[0]?.quantity || a.EmissionsSummary?.[0]?.EmissionsQuantity || 0
-                  const bEmissions = b.emissions?.[0]?.quantity || b.EmissionsSummary?.[0]?.EmissionsQuantity || 0
+              // Sort by emissions (already sorted by API, but ensure it) and take top N
+              const sortedSources = filteredSources
+                .sort((a, b) => {
+                  const aEmissions = a.emissionsQuantity || 0
+                  const bEmissions = b.emissionsQuantity || 0
                   return bEmissions - aEmissions
                 })
                 .slice(0, limit || 5)
 
-              const locations = sortedAssets.map((asset: any) => {
-                // Extract coordinates from various possible locations in the response
-                let coords = [0, 0]
-                if (asset.Centroid?.Geometry && Array.isArray(asset.Centroid.Geometry)) {
-                  coords = asset.Centroid.Geometry
-                } else if (asset.geometry?.coordinates) {
-                  coords = asset.geometry.coordinates
-                } else if (asset.Geometry?.coordinates) {
-                  coords = asset.Geometry.coordinates
-                }
-                
-                return {
-                  id: asset.id || asset.Id,
-                  name: asset.properties?.name || asset.Name || "Unknown",
-                  coordinates: coords,
-                  emissions: asset.emissions?.[0]?.quantity || asset.EmissionsSummary?.[0]?.EmissionsQuantity || 0,
-                  sector: asset.properties?.sector || asset.Sector,
-                  properties: asset.properties || asset
-                }
-              })
+              // Fetch full details for top sources to get coordinates
+              const locationsWithDetails = await Promise.all(
+                sortedSources.map(async (source) => {
+                  try {
+                    // Use direct fetch instead of SDK due to path parameter bug
+                    const response = await fetch(
+                      `https://api.climatetrace.org/v7/sources/${source.id}`
+                    )
+                    
+                    if (response.ok) {
+                      const detailsData = await response.json()
+                      
+                      if (detailsData?.centroid) {
+                        const centroid = detailsData.centroid
+                        return {
+                          id: source.id!,
+                          name: source.name || "Unknown",
+                          coordinates: [centroid.longitude || 0, centroid.latitude || 0],
+                          emissions: source.emissionsQuantity || 0,
+                          sector: source.sector || "unknown",
+                          properties: source
+                        }
+                      }
+                    }
+                  } catch (err) {
+                    console.error(`Failed to fetch details for source ${source.id}:`, err)
+                  }
+                  
+                  // Fallback if details fetch fails
+                  return {
+                    id: source.id!,
+                    name: source.name || "Unknown",
+                    coordinates: [0, 0],
+                    emissions: source.emissionsQuantity || 0,
+                    sector: source.sector || "unknown",
+                    properties: source
+                  }
+                })
+              )
+              
+              // Filter by state boundaries if we have coordinates now
+              const locations = normalizedRegion && normalizedRegion !== STATE_TO_COUNTRY
+                ? locationsWithDetails.filter(loc => {
+                    const [lon, lat] = loc.coordinates
+                    return isInState([lon, lat], normalizedRegion)
+                  })
+                : locationsWithDetails
 
               return {
                 locations,
                 total: locations.length,
-                region,
+                region: normalizedRegion || region,
               }
             } catch (error) {
               console.error("Error in searchTopPollutedPlaces:", error)
@@ -237,14 +389,24 @@ Be concise but informative. Focus on actionable insights.`,
         getEmissionsData: {
           description: "Get emissions statistics and metrics for a specific region. Returns key statistics like total emissions, sector breakdown.",
           inputSchema: getEmissionsDataSchema,
-          execute: async ({ region, year, sector, gas: _gas }) => {
+          execute: async ({ region, limit = 100, year, sector, gas: _gas }) => {
             try {
-              // Fetch assets and filter by region (more accurate than aggregated emissions)
-              const response = await getAssets({
+              // Normalize region name to handle case variations and abbreviations
+              const normalizedRegion = region ? normalizeRegion(region) : null
+              
+              // Get the gadmId for the region using the subdivisions endpoint
+              let gadmId: string | undefined = undefined
+              if (normalizedRegion) {
+                gadmId = await getStateGadmId(normalizedRegion)
+              }
+              
+              // Fetch sources and filter by region (more accurate than aggregated emissions)
+              const response = await sourcesRanked({
                 query: {
-                  countries: [STATE_TO_COUNTRY],
+                  gadmId,
                   limit: 500,
-                  sectors: sector ? [sector as any] : undefined,
+                  year: year || undefined, // Use year from parameter if provided
+                  sectors: sector ? [sector] : undefined,
                 }
               })
 
@@ -252,38 +414,25 @@ Be concise but informative. Focus on actionable insights.`,
                 return { error: "Failed to fetch emissions data", metrics: [] }
               }
 
-              // Ensure data is an array
-              let assetsData = response.data
-              if (!Array.isArray(assetsData)) {
-                if ((assetsData as any).assets) {
-                  assetsData = (assetsData as any).assets
-                } else {
-                  return { error: "Invalid data structure", metrics: [] }
-                }
+              // v7 API returns an array of sources directly
+              let sources = response.data
+              if (!Array.isArray(sources)) {
+                return { error: "Invalid data structure", metrics: [] }
               }
 
-              // Filter by state boundaries if specified
-              let filteredAssets = assetsData.filter((asset: any) => asset.properties?.name || asset.Name)
-              
-              if (region && region !== STATE_TO_COUNTRY && US_STATE_BOUNDS[region]) {
-                filteredAssets = filteredAssets.filter((asset: any) => {
-                  const coords = asset.Centroid?.Geometry || asset.geometry?.coordinates || asset.Geometry?.coordinates
-                  return coords && isInState(coords, region)
-                })
-                console.log(`Emissions stats for ${region}: ${filteredAssets.length} assets found`)
-              }
+              // API already filters by gadmId if provided
+              let filteredSources = sources.filter(source => source.name)
 
-              // Calculate totals from filtered assets
-              const totalEmissions = filteredAssets.reduce((sum: number, asset: any) => {
-                const emissions = asset.emissions?.[0]?.quantity || asset.EmissionsSummary?.[0]?.EmissionsQuantity || 0
-                return sum + emissions
+              // Calculate totals from filtered sources
+              const totalEmissions = filteredSources.reduce((sum, source) => {
+                return sum + (source.emissionsQuantity || 0)
               }, 0)
 
               // Group by sector for breakdown
               const sectorBreakdown = new Map<string, number>()
-              filteredAssets.forEach((asset: any) => {
-                const sectorName = asset.Sector || asset.properties?.sector || 'Unknown'
-                const emissions = asset.emissions?.[0]?.quantity || asset.EmissionsSummary?.[0]?.EmissionsQuantity || 0
+              filteredSources.forEach((source) => {
+                const sectorName = source.sector || 'Unknown'
+                const emissions = source.emissionsQuantity || 0
                 const current = sectorBreakdown.get(sectorName) || 0
                 sectorBreakdown.set(sectorName, current + emissions)
               })
@@ -297,31 +446,47 @@ Be concise but informative. Focus on actionable insights.`,
                 .sort((a, b) => b.Emissions - a.Emissions)
                 .slice(0, 5)
 
-              // Prepare location data for map visualization
-              const locations = filteredAssets.map((asset: any) => {
-                let coords = [0, 0]
-                if (asset.Centroid?.Geometry && Array.isArray(asset.Centroid.Geometry)) {
-                  coords = asset.Centroid.Geometry
-                } else if (asset.geometry?.coordinates) {
-                  coords = asset.geometry.coordinates
-                } else if (asset.Geometry?.coordinates) {
-                  coords = asset.Geometry.coordinates
-                }
-
-                return {
-                  id: asset.id || asset.Id || Math.random().toString(),
-                  name: asset.properties?.name || asset.Name || "Unknown",
-                  coordinates: coords,
-                  emissions: asset.emissions?.[0]?.quantity || asset.EmissionsSummary?.[0]?.EmissionsQuantity || 0,
-                  sector: asset.Sector || asset.properties?.sector || 'Unknown',
-                  properties: asset.properties || asset
-                }
-              }).filter((loc: any) => loc.coordinates[0] !== 0 && loc.coordinates[1] !== 0)
+              // Fetch coordinates for top N sources for map visualization (default: 100)
+              const topSources = filteredSources
+                .sort((a, b) => (b.emissionsQuantity || 0) - (a.emissionsQuantity || 0))
+                .slice(0, limit)
+              
+              const locations = await Promise.all(
+                topSources.map(async (source) => {
+                  try {
+                    // Use direct fetch instead of SDK due to path parameter bug
+                    const response = await fetch(
+                      `https://api.climatetrace.org/v7/sources/${source.id}`
+                    )
+                    if (!response.ok) {
+                      console.error(`Failed to fetch source ${source.id}: ${response.status}`)
+                      return null
+                    }
+                    
+                    const detailsData = await response.json()
+                    
+                    if (detailsData?.centroid) {
+                      const centroid = detailsData.centroid
+                      return {
+                        id: source.id,
+                        name: source.name || "Unknown",
+                        coordinates: [centroid.longitude || 0, centroid.latitude || 0],
+                        emissions: source.emissionsQuantity || 0,
+                        sector: source.sector || "unknown",
+                        properties: source
+                      }
+                    }
+                  } catch (err) {
+                    console.error(`Failed to fetch details for source ${source.id}:`, err)
+                  }
+                  return null
+                })
+              ).then(locs => locs.filter(l => l !== null))
 
               return {
-                region,
+                region: normalizedRegion || region,
                 totalEmissions,
-                assetCount: filteredAssets.length,
+                assetCount: filteredSources.length,
                 year,
                 sector,
                 breakdown,
@@ -338,12 +503,12 @@ Be concise but informative. Focus on actionable insights.`,
           inputSchema: compareRegionsSchema,
           execute: async ({ regions, metric, years: _years, sector }) => {
             try {
-              // Fetch assets once for all regions (more efficient)
-              const response = await getAssets({
+              // Fetch sources once for all regions (more efficient)
+              // Note: We'll fetch for each region separately to use proper gadmId filtering
+              const response = await sourcesRanked({
                 query: {
-                  countries: [STATE_TO_COUNTRY],
                   limit: 500,
-                  sectors: sector ? [sector as any] : undefined,
+                  sectors: sector ? [sector] : undefined,
                 }
               })
 
@@ -351,45 +516,46 @@ Be concise but informative. Focus on actionable insights.`,
                 return { error: "Failed to fetch emissions data", comparisonData: [] }
               }
 
-              // Ensure data is an array
-              let assetsData = response.data
-              if (!Array.isArray(assetsData)) {
-                if ((assetsData as any).assets) {
-                  assetsData = (assetsData as any).assets
-                } else {
-                  return { error: "Invalid data structure", comparisonData: [] }
-                }
-              }
-
-              // Calculate emissions for each region
-              const comparisonData = regions.map((region: string) => {
-                // Filter assets to this region
-                let regionAssets = assetsData.filter((asset: any) => asset.properties?.name || asset.Name)
-                
-                if (region && region !== STATE_TO_COUNTRY && US_STATE_BOUNDS[region]) {
-                  regionAssets = regionAssets.filter((asset: any) => {
-                    const coords = asset.Centroid?.Geometry || asset.geometry?.coordinates || asset.Geometry?.coordinates
-                    return coords && isInState(coords, region)
+              // For each region, fetch its specific data
+              const comparisonData = await Promise.all(
+                regions.map(async (region: string) => {
+                  // Normalize region name
+                  const normalizedRegion = normalizeRegion(region)
+                  
+                  // Get the gadmId for this region using the subdivisions endpoint
+                  let gadmId: string | undefined = undefined
+                  if (normalizedRegion) {
+                    gadmId = await getStateGadmId(normalizedRegion)
+                  }
+                  
+                  // Fetch sources for this specific region
+                  const regionResponse = await sourcesRanked({
+                    query: {
+                      gadmId,
+                      limit: 500,
+                      sectors: sector ? [sector] : undefined,
+                    }
                   })
-                }
+                  
+                  const regionSources = regionResponse.data || []
+                  
+                  // Sum up emissions for this region
+                  const totalEmissions = regionSources.reduce((sum, source) => {
+                    return sum + (source.emissionsQuantity || 0)
+                  }, 0)
 
-                // Sum up emissions for this region
-                const totalEmissions = regionAssets.reduce((sum: number, asset: any) => {
-                  const emissions = asset.emissions?.[0]?.quantity || asset.EmissionsSummary?.[0]?.EmissionsQuantity || 0
-                  return sum + emissions
-                }, 0)
+                  console.log(`${normalizedRegion || region}: ${regionSources.length} sources, ${totalEmissions} total emissions`)
 
-                console.log(`${region}: ${regionAssets.length} assets, ${totalEmissions} total emissions`)
+                  // Simple trend calculation (simplified for now)
+                  const trend: "up" | "down" | "stable" = "stable"
 
-                // Simple trend calculation (simplified for now)
-                const trend: "up" | "down" | "stable" = "stable"
-
-                return {
-                  region,
-                  value: totalEmissions,
-                  trend
-                }
-              })
+                  return {
+                    region: normalizedRegion || region,
+                    value: totalEmissions,
+                    trend
+                  }
+                })
+              )
 
               return {
                 regions,
@@ -407,48 +573,44 @@ Be concise but informative. Focus on actionable insights.`,
           inputSchema: searchAssetsByTypeSchema,
           execute: async ({ region, assetType, limit, sector }) => {
             try {
-              const response = await getAssets({
+              // Normalize region name to handle case variations and abbreviations
+              const normalizedRegion = region ? normalizeRegion(region) : null
+              
+              // Get the gadmId for the region using the subdivisions endpoint
+              let gadmId: string | undefined = undefined
+              if (normalizedRegion) {
+                gadmId = await getStateGadmId(normalizedRegion)
+              }
+              
+              const response = await sourcesRanked({
                 query: {
-                  countries: [STATE_TO_COUNTRY],
-                  limit: 500, // Get more assets to filter from
-                  sectors: sector ? [sector as any] : undefined,
+                  gadmId,
+                  limit: 500, // Get more sources to filter from
+                  sectors: sector ? [sector] : undefined,
                 }
               })
 
               if (response.error || !response.data) {
-                return { error: "Failed to fetch assets", assets: [] }
+                return { error: "Failed to fetch sources", assets: [] }
               }
 
-              // Ensure data is an array
-              let assetsData = response.data
-              if (!Array.isArray(assetsData)) {
-                // If data has an 'assets' or 'results' property, use that
-                if ((assetsData as any).assets) {
-                  assetsData = (assetsData as any).assets
-                } else if ((assetsData as any).results) {
-                  assetsData = (assetsData as any).results
-                } else {
-                  return { error: "Invalid data structure", assets: [] }
-                }
+              // v7 API returns an array of sources directly
+              let sources = response.data
+              if (!Array.isArray(sources)) {
+                return { error: "Invalid data structure", assets: [] }
               }
 
-              // Filter by state boundaries if a specific region is requested
-              let filteredAssets = assetsData.filter((asset: any) => asset.properties?.name || asset.Name)
-              
-              if (region && region !== STATE_TO_COUNTRY && US_STATE_BOUNDS[region]) {
-                filteredAssets = filteredAssets.filter((asset: any) => {
-                  const coords = asset.Centroid?.Geometry || asset.geometry?.coordinates || asset.Geometry?.coordinates
-                  return coords && isInState(coords, region)
-                })
-              }
+              // API already filters by gadmId if provided
+              let filteredSources = sources.filter(source => source.name)
 
               // Try to filter by asset type based on sector
               if (assetType) {
                 const assetTypeLower = assetType.toLowerCase()
-                filteredAssets = filteredAssets.filter((asset: any) => {
-                  const sector = (asset.Sector || asset.properties?.sector || '').toLowerCase()
-                  const assetTypeField = (asset.AssetType || '').toLowerCase()
-                  const name = (asset.Name || asset.properties?.name || '').toLowerCase()
+                filteredSources = filteredSources.filter((source) => {
+                  const sector = (source.sector || '').toLowerCase()
+                  const sourceType = (source.sourceType || '').toLowerCase()
+                  const assetTypeField = (source.assetType || '').toLowerCase()
+                  const name = (source.name || '').toLowerCase()
                   
                   // Map common asset type queries to sectors
                   if (assetTypeLower.includes('power') || assetTypeLower.includes('electricity')) {
@@ -465,29 +627,23 @@ Be concise but informative. Focus on actionable insights.`,
                   }
                   
                   // Fallback: check if asset type or sector matches
-                  return sector.includes(assetTypeLower) || assetTypeField.includes(assetTypeLower) || name.includes(assetTypeLower)
+                  return sector.includes(assetTypeLower) || 
+                         sourceType.includes(assetTypeLower) || 
+                         assetTypeField.includes(assetTypeLower) || 
+                         name.includes(assetTypeLower)
                 })
               }
               
-              const assets = filteredAssets
+              const assets = filteredSources
                 .slice(0, limit || 10)
-                .map((asset: any) => {
-                  // Extract coordinates from various possible locations
-                  let coords = [0, 0]
-                  if (asset.Centroid?.Geometry && Array.isArray(asset.Centroid.Geometry)) {
-                    coords = asset.Centroid.Geometry
-                  } else if (asset.geometry?.coordinates) {
-                    coords = asset.geometry.coordinates
-                  } else if (asset.Geometry?.coordinates) {
-                    coords = asset.Geometry.coordinates
-                  }
-                  
+                .map((source) => {
+                  // Note: v7 API summary doesn't include coordinates
                   return {
-                    id: asset.id || asset.Id,
-                    name: asset.properties?.name || asset.Name || "Unknown",
-                    coordinates: coords,
-                    emissions: asset.emissions?.[0]?.quantity || asset.EmissionsSummary?.[0]?.EmissionsQuantity || 0,
-                    sector: asset.properties?.sector || asset.Sector,
+                    id: source.id || 0,
+                    name: source.name || "Unknown",
+                    coordinates: [0, 0], // Not available in summary
+                    emissions: source.emissionsQuantity || 0,
+                    sector: source.sector,
                     type: assetType,
                   }
                 })
@@ -504,17 +660,26 @@ Be concise but informative. Focus on actionable insights.`,
           inputSchema: getClimateTimeSeriesSchema,
           execute: async ({ region, startYear, endYear, sector, gas: _gas }) => {
             try {
+              // Normalize region name to handle case variations and abbreviations
+              const normalizedRegion = region ? normalizeRegion(region) : null
+              
               const years = Array.from(
                 { length: endYear - startYear + 1 }, 
                 (_, i) => startYear + i
               )
 
-              // Fetch assets once and filter by region + calculate emissions per year
-              const response = await getAssets({
+              // Get the gadmId for the region using the subdivisions endpoint
+              let gadmId: string | undefined = undefined
+              if (normalizedRegion) {
+                gadmId = await getStateGadmId(normalizedRegion)
+              }
+
+              // Fetch sources and filter by region + calculate emissions per year
+              const response = await sourcesRanked({
                 query: {
-                  countries: [STATE_TO_COUNTRY],
+                  gadmId,
                   limit: 500,
-                  sectors: sector ? [sector as any] : undefined,
+                  sectors: sector ? [sector] : undefined,
                 }
               })
 
@@ -535,14 +700,16 @@ Be concise but informative. Focus on actionable insights.`,
               // Filter by state boundaries if specified
               let filteredAssets = assetsData.filter((asset: any) => asset.properties?.name || asset.Name)
               
-              if (region && region !== STATE_TO_COUNTRY && US_STATE_BOUNDS[region]) {
+              if (normalizedRegion && normalizedRegion !== STATE_TO_COUNTRY) {
                 filteredAssets = filteredAssets.filter((asset: any) => {
                   const coords = asset.Centroid?.Geometry || asset.geometry?.coordinates || asset.Geometry?.coordinates
-                  return coords && isInState(coords, region)
+                  return coords && isInState(coords, normalizedRegion)
                 })
+              } else if (region && !normalizedRegion) {
+                console.warn(`Region "${region}" could not be recognized`)
               }
 
-              console.log(`Time series: Found ${filteredAssets.length} assets in ${region}`)
+              console.log(`Time series: Found ${filteredAssets.length} assets in ${normalizedRegion || region}`)
 
               // For time series, we'll use the current total emissions as a baseline
               // and show the same value for each year (since API doesn't provide year breakdown)
@@ -560,12 +727,13 @@ Be concise but informative. Focus on actionable insights.`,
               }))
 
               return {
-                region,
+                region: normalizedRegion || region,
                 startYear,
                 endYear,
                 data: timeSeriesData,
                 sector,
                 totalDataPoints: filteredAssets.length,
+                disclaimer: "Note: Shows current emission totals, not historical year-by-year changes. Historical data not available from API.",
               }
             } catch (error) {
               console.error("Error in getClimateTimeSeries:", error)

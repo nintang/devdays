@@ -4,6 +4,7 @@ import { Action, LocationPoint } from "@/lib/types/actions"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Button } from "@/components/ui/button"
 import { Trash2 } from "lucide-react"
+import { ActionGallery } from "@/components/actions-gallery"
 import {
   LocationListCard,
   QuestionCard,
@@ -22,6 +23,7 @@ interface CopilotRightSidebarProps {
   onLocationClick?: (location: LocationPoint) => void
   onLayerToggle?: (actionId: string, visible: boolean) => void
   onClearAll?: () => void
+  onPrefillPrompt?: (prompt: string) => void
 }
 
 export function CopilotRightSidebar({
@@ -33,6 +35,7 @@ export function CopilotRightSidebar({
   onLocationClick,
   onLayerToggle,
   onClearAll,
+  onPrefillPrompt,
 }: CopilotRightSidebarProps) {
   return (
     <div className="h-full flex flex-col min-h-0">
@@ -59,6 +62,9 @@ export function CopilotRightSidebar({
 
       {/* Actions List */}
       <ScrollArea className="flex-1 min-h-0">
+        {/* Quick Actions (Gallery) */}
+        <ActionGallery onSelectPrompt={onPrefillPrompt} />
+        
         <div className="p-4 space-y-3 pb-8">
           {actions.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 text-center">
