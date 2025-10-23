@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "generate:api": "openapi-ts -i openapi.json -o lib/api -c @hey-api/client-fetch",
-    "generate:types": "openapi-typescript openapi.json -o lib/api/types.ts"
+    "generate:types": "openapi-typescript openapi.json -o lib/api/types.ts",
+    "test:copilot": "tsx scripts/test-copilot.ts",
+    "test:copilot:quick": "tsx scripts/test-copilot-simple.ts"
   },
   "dependencies": {
     "@ai-sdk/openai": "^2.0.52",
@@ -18,6 +20,7 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@hey-api/client-fetch": "^0.13.1",
+    "@langchain/community": "^1.0.0",
     "@langchain/core": "^1.0.1",
     "@langchain/openai": "^1.0.0",
     "@paper-design/shaders-react": "^0.0.60",

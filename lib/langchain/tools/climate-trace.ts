@@ -358,18 +358,79 @@ export class SearchAssetsByTypeTool extends StructuredTool {
         })
       }
       
-      const assets = filteredSources
-        .slice(0, limit || 10)
-        .map((source) => ({
-          id: source.id || 0,
+      const requestedCount = limit || 10
+      const candidateSources = filteredSources
+        .sort((a, b) => (b.emissionsQuantity || 0) - (a.emissionsQuantity || 0))
+        .slice(0, Math.min(filteredSources.length, requestedCount * 5))
+
+      const assets: Array<{
+        id: number | string
+        name: string
+        coordinates: [number, number]
+        emissions: number
+        sector?: string
+        type?: string
+        properties?: Record<string, any>
+      }> = []
+
+      for (const source of candidateSources) {
+        if (source.id === undefined || source.id === null) {
+          continue
+        }
+
+        const sourceId =
+          typeof source.id === "string" ? source.id : String(source.id)
+
+        if (!sourceId) {
+          continue
+        }
+
+        let coordinates: [number, number] | null = null
+
+        try {
+          const detailsResponse = await fetch(
+            `https://api.climatetrace.org/v7/sources/${encodeURIComponent(sourceId)}`
+          )
+
+          if (detailsResponse.ok) {
+            const detailsData = await detailsResponse.json()
+            const centroid = detailsData?.centroid
+            if (
+              centroid &&
+              typeof centroid.longitude === "number" &&
+              typeof centroid.latitude === "number"
+            ) {
+              coordinates = [centroid.longitude, centroid.latitude]
+            }
+          }
+        } catch (err) {
+          console.error(`Failed to fetch details for source ${source.id}:`, err)
+        }
+
+        if (!coordinates) {
+          continue
+        }
+
+        assets.push({
+          id: source.id,
           name: source.name || "Unknown",
-          coordinates: [0, 0],
+          coordinates,
           emissions: source.emissionsQuantity || 0,
           sector: source.sector,
           type: assetType,
-        }))
+          properties: source as Record<string, any>,
+        })
 
-      return { assets, region, assetType }
+        if (assets.length >= requestedCount) {
+          break
+        }
+      }
+
+      return {
+        assets,
+        region: normalizedRegion || region,
+        assetType,
+      }
     } catch (error) {
       console.error("Error in searchAssetsByType:", error)
       return { error: "Failed to fetch assets", assets: [] }
@@ -450,4 +511,3 @@ export class GetClimateTimeSeriesDataTool extends StructuredTool {
     }
   }
 }
-

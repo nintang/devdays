@@ -1,5 +1,6 @@
 import { ChatOpenAI } from "@langchain/openai"
 import { climateTools } from "../tools"
+import { initializeLangSmith } from "../langsmith-config"
 
 /**
  * Simple Climate Agent using tool binding
@@ -19,6 +20,9 @@ export async function invokeClimateAgentSimple(
     modelName = "gpt-4o-mini"
   } = config || {}
 
+  // Initialize LangSmith tracing
+  initializeLangSmith()
+
   // Initialize the LLM
   const llm = new ChatOpenAI({
     modelName,
@@ -26,11 +30,7 @@ export async function invokeClimateAgentSimple(
   })
 
   // Bind tools to the model
-  const llmWithTools = llm.bindTools(climateTools.map(tool => ({
-    name: tool.name,
-    description: tool.description,
-    parameters: tool.schema,
-  })))
+  const llmWithTools = llm.bindTools(climateTools)
 
   // Create system message
   const systemMessage = `You are a climate data assistant helping users explore emissions and environmental data.

@@ -1,110 +1,123 @@
-import { NextRequest } from "next/server";
-import { Message as VercelChatMessage } from "ai";
-import { Runnable } from "@langchain/core/runnables";
-import { StreamingTextResponse, LangChainStream } from "ai";
-import { ChatOpenAI } from "@langchain/openai";
-import { AgentExecutor, createOpenAIToolsAgent } from "@langchain/classic/agents";
-import {
-  SystemMessage,
-  HumanMessage,
-  AIMessage,
-} from "@langchain/core/messages";
-import { climateTools } from "@/lib/langchain/tools";
-import { SerpAPI } from "@langchain/community/tools/serpapi";
-import { Calculator } from "@langchain/community/tools/calculator";
+import { NextRequest } from "next/server"
+import { streamText, convertToCoreMessages } from "ai"
+import { openai } from "@ai-sdk/openai"
+import { climateTools } from "@/lib/langchain/tools"
 
-import {
-  ChatPromptTemplate,
-  MessagesPlaceholder,
-} from "@langchain/core/prompts";
+export const runtime = "edge"
+export const maxDuration = 30
 
-export const runtime = "edge";
-
-const AGENT_SYSTEM_PROMPT = `You are a powerful AI assistant who can help with a variety of tasks. 
-You have access to a set of tools that you can use to answer questions.
-You should always use the tools when appropriate.
-If you cannot find an answer, you should say so.`;
-
-/**
- *
- * @param model
- * @param tools
- * @returns
- */
-async function initializeAgent(
-  model: ChatOpenAI,
-  tools: any[]
-): Promise<AgentExecutor> {
-  const prompt = ChatPromptTemplate.fromMessages([
-    ["system", AGENT_SYSTEM_PROMPT],
-    new MessagesPlaceholder("chat_history"),
-    ["human", "{input}"],
-    new MessagesPlaceholder("agent_scratchpad"),
-  ]);
-
-  const agent = await createOpenAIToolsAgent({
-    llm: model,
-    tools,
-    prompt,
-  });
-
-  return new AgentExecutor({
-    agent,
-    tools,
-    verbose: true,
-  });
+const TOOL_NAME_MAP: Record<string, string> = {
+  search_top_polluted_places: "searchTopPollutedPlaces",
+  get_emissions_data: "getEmissionsData",
+  compare_regions: "compareRegions",
+  search_assets_by_type: "searchAssetsByType",
+  get_climate_time_series: "getClimateTimeSeries",
 }
 
-/**
- * Converts Vercel AI SDK messages to LangChain messages.
- * @param messages
- * @returns
- */
-function toLangChainMessages(messages: VercelChatMessage[]) {
-  return messages.map((message) => {
-    if (message.role === "user") {
-      return new HumanMessage(message.content);
-    } else if (message.role === "assistant") {
-      return new AIMessage(message.content);
-    } else {
-      return new SystemMessage(message.content);
+function buildTools(selectedState?: string | null) {
+  const toolHandlers: Record<
+    string,
+    {
+      description: string
+      inputSchema: any
+      execute: (input: Record<string, any>) => Promise<any>
     }
-  });
+  > = {}
+
+  for (const tool of climateTools) {
+    const mappedName = TOOL_NAME_MAP[tool.name] || tool.name
+
+    toolHandlers[mappedName] = {
+      description: tool.description,
+      inputSchema: tool.schema,
+      execute: async (rawInput: Record<string, any>) => {
+        const input = { ...rawInput }
+
+        if (!input.region && selectedState) {
+          input.region = selectedState
+        }
+
+        try {
+          const result = await tool._call(input)
+          return result
+        } catch (error) {
+          console.error(`Error executing tool ${mappedName}:`, error)
+          return { error: "Failed to execute tool" }
+        }
+      },
+    }
+  }
+
+  return toolHandlers
 }
 
 export async function POST(req: NextRequest) {
-  const body = await req.json();
-  const { stream, handlers } = LangChainStream();
+  try {
+    const { messages, selectedState } = await req.json()
 
-  const model = new ChatOpenAI({
-    modelName: "gpt-4-0613",
-    temperature: 0,
-    streaming: true,
-    callbacks: [handlers],
-  });
+    if (!messages || !Array.isArray(messages) || messages.length === 0) {
+      return new Response(
+        JSON.stringify({ error: "Invalid messages format" }),
+        {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        }
+      )
+    }
 
-  const tools = [...climateTools, new SerpAPI(), new Calculator()];
-
-  const agentExecutor = await initializeAgent(model, tools);
-
-  const messages = (body.messages ?? []).filter(
-    (message: VercelChatMessage) =>
-      message.role === "user" || message.role === "assistant"
-  );
-
-  const previousMessages = toLangChainMessages(messages.slice(0, -1));
-  const currentMessageContent = messages[messages.length - 1].content;
-
-  agentExecutor
-    .invoke({
-      input: currentMessageContent,
-      chat_history: previousMessages,
+    const seenIds = new Set<string>()
+    const deduplicatedMessages = messages.filter((msg: any) => {
+      const msgId = msg.id || JSON.stringify(msg)
+      if (seenIds.has(msgId)) {
+        return false
+      }
+      seenIds.add(msgId)
+      return true
     })
-    .catch((e: any) => {
-      console.error(e);
-      handlers.handleLLMError(e);
-    });
 
-  return new StreamingTextResponse(stream);
+    if (deduplicatedMessages.length === 0) {
+      return new Response(
+        JSON.stringify({ error: "No valid messages found" }),
+        {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        }
+      )
+    }
+
+    const result = streamText({
+      model: openai("gpt-4o-mini"),
+      messages: convertToCoreMessages(deduplicatedMessages),
+      system: `You are a climate data assistant helping users explore emissions and environmental data.
+
+Current context:
+- Selected region: ${selectedState || "None"}
+- Data source: Climate TRACE API
+- Focus: US states, counties, and parishes
+
+Your role:
+1. Help users discover climate and emissions data through natural language queries
+2. Call appropriate functions to fetch and visualize data
+3. Provide clear, accurate explanations of climate data
+4. Suggest relevant follow-up questions
+
+When calling functions:
+- Use the selectedState context when relevant
+- For location searches, return actual coordinates for map visualization
+- For emissions data, provide both raw numbers and context
+- Default to top 100 emission sources unless user specifies otherwise
+
+Be concise but informative. Focus on actionable insights.`,
+      tools: buildTools(selectedState),
+      toolChoice: "auto",
+    })
+
+    return result.toUIMessageStreamResponse()
+  } catch (error) {
+    console.error("Error in langchain-copilot API route:", error)
+    return new Response(
+      JSON.stringify({ error: "Failed to process request" }),
+      { status: 500, headers: { "Content-Type": "application/json" } }
+    )
+  }
 }
-
