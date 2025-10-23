@@ -1,131 +1,110 @@
-import { NextRequest } from "next/server"
-import { invokeClimateAgentSimple } from "@/lib/langchain/agents/simple-climate-agent"
+import { NextRequest } from "next/server";
+import { Message as VercelChatMessage } from "ai";
+import { Runnable } from "@langchain/core/runnables";
+import { StreamingTextResponse, LangChainStream } from "ai";
+import { ChatOpenAI } from "@langchain/openai";
+import { AgentExecutor, createOpenAIToolsAgent } from "@langchain/classic/agents";
+import {
+  SystemMessage,
+  HumanMessage,
+  AIMessage,
+} from "@langchain/core/messages";
+import { climateTools } from "@/lib/langchain/tools";
+import { SerpAPI } from "@langchain/community/tools/serpapi";
+import { Calculator } from "@langchain/community/tools/calculator";
 
-export const maxDuration = 30
+import {
+  ChatPromptTemplate,
+  MessagesPlaceholder,
+} from "@langchain/core/prompts";
+
+export const runtime = "edge";
+
+const AGENT_SYSTEM_PROMPT = `You are a powerful AI assistant who can help with a variety of tasks. 
+You have access to a set of tools that you can use to answer questions.
+You should always use the tools when appropriate.
+If you cannot find an answer, you should say so.`;
+
+/**
+ *
+ * @param model
+ * @param tools
+ * @returns
+ */
+async function initializeAgent(
+  model: ChatOpenAI,
+  tools: any[]
+): Promise<AgentExecutor> {
+  const prompt = ChatPromptTemplate.fromMessages([
+    ["system", AGENT_SYSTEM_PROMPT],
+    new MessagesPlaceholder("chat_history"),
+    ["human", "{input}"],
+    new MessagesPlaceholder("agent_scratchpad"),
+  ]);
+
+  const agent = await createOpenAIToolsAgent({
+    llm: model,
+    tools,
+    prompt,
+  });
+
+  return new AgentExecutor({
+    agent,
+    tools,
+    verbose: true,
+  });
+}
+
+/**
+ * Converts Vercel AI SDK messages to LangChain messages.
+ * @param messages
+ * @returns
+ */
+function toLangChainMessages(messages: VercelChatMessage[]) {
+  return messages.map((message) => {
+    if (message.role === "user") {
+      return new HumanMessage(message.content);
+    } else if (message.role === "assistant") {
+      return new AIMessage(message.content);
+    } else {
+      return new SystemMessage(message.content);
+    }
+  });
+}
 
 export async function POST(req: NextRequest) {
-  try {
-    const { messages, selectedState } = await req.json()
+  const body = await req.json();
+  const { stream, handlers } = LangChainStream();
 
-    // Validate messages
-    if (!messages || !Array.isArray(messages) || messages.length === 0) {
-      return new Response(JSON.stringify({ error: "Invalid messages format" }), {
-        status: 400,
-        headers: { "Content-Type": "application/json" }
-      })
-    }
+  const model = new ChatOpenAI({
+    modelName: "gpt-4-0613",
+    temperature: 0,
+    streaming: true,
+    callbacks: [handlers],
+  });
 
-    // Get the last user message
-    const lastMessage = messages[messages.length - 1]
-    const userInput = lastMessage.content || lastMessage.text || ""
+  const tools = [...climateTools, new SerpAPI(), new Calculator()];
 
-    if (!userInput) {
-      return new Response(JSON.stringify({ error: "No user input provided" }), {
-        status: 400,
-        headers: { "Content-Type": "application/json" }
-      })
-    }
+  const agentExecutor = await initializeAgent(model, tools);
 
-    // Use the simple climate agent
-    const result = await invokeClimateAgentSimple(userInput, {
-      selectedState: selectedState || null,
-      temperature: 0.7,
-      modelName: "gpt-4o-mini"
+  const messages = (body.messages ?? []).filter(
+    (message: VercelChatMessage) =>
+      message.role === "user" || message.role === "assistant"
+  );
+
+  const previousMessages = toLangChainMessages(messages.slice(0, -1));
+  const currentMessageContent = messages[messages.length - 1].content;
+
+  agentExecutor
+    .invoke({
+      input: currentMessageContent,
+      chat_history: previousMessages,
     })
+    .catch((e: any) => {
+      console.error(e);
+      handlers.handleLLMError(e);
+    });
 
-    // Format the response
-    let content = ""
-    
-    if (result.toolUsed && result.toolOutput) {
-      // Tool was executed, format the results
-      const toolData = result.toolOutput as any
-      
-      if ('locations' in toolData && toolData.locations) {
-        content = `## Found ${toolData.total || toolData.locations.length} Locations\n\n`
-        toolData.locations.slice(0, 10).forEach((loc: any, i: number) => {
-          content += `**${i + 1}. ${loc.name}**\n`
-          content += `- Emissions: ${loc.emissions?.toLocaleString() || 'N/A'} tons CO2e\n`
-          content += `- Sector: ${loc.sector || 'Unknown'}\n\n`
-        })
-      } else if ('region' in toolData && toolData.region) {
-        content = `## Emissions Data: ${toolData.region}\n\n`
-        if ('totalEmissions' in toolData) {
-          content += `📊 **Total Emissions:** ${toolData.totalEmissions?.toLocaleString() || 'N/A'} tons CO2e\n`
-        }
-        if ('assetCount' in toolData) {
-          content += `🏭 **Total Sources:** ${toolData.assetCount || 0}\n\n`
-        }
-        
-        if ('breakdown' in toolData && toolData.breakdown) {
-          content += `### Top Sectors:\n\n`
-          toolData.breakdown.slice(0, 5).forEach((sector: any) => {
-            content += `- **${sector.Sector}:** ${sector.Emissions?.toLocaleString() || 'N/A'} tons CO2e\n`
-          })
-        }
-      } else if ('comparisonData' in toolData && toolData.comparisonData) {
-        content = `## Regional Comparison\n\n`
-        toolData.comparisonData.forEach((region: any) => {
-          content += `**${region.region}:** ${region.value?.toLocaleString() || 'N/A'} tons CO2e\n`
-        })
-      } else {
-        content = JSON.stringify(toolData, null, 2)
-      }
-    } else {
-      // No tool used, return the text response
-      content = result.response as string || "No response generated"
-    }
-
-    // Stream the response
-    const encoder = new TextEncoder()
-    const stream = new ReadableStream({
-      async start(controller) {
-        try {
-          const response = {
-            id: crypto.randomUUID(),
-            role: "assistant",
-            content: content,
-            createdAt: new Date(),
-            toolUsed: result.toolUsed || undefined,
-          }
-
-          controller.enqueue(
-            encoder.encode(`data: ${JSON.stringify(response)}\n\n`)
-          )
-          controller.enqueue(encoder.encode(`data: [DONE]\n\n`))
-          controller.close()
-        } catch (error) {
-          console.error("Error formatting response:", error)
-          
-          const errorResponse = {
-            id: crypto.randomUUID(),
-            role: "assistant",
-            content: "I apologize, but I encountered an error processing your request. Please try again.",
-            createdAt: new Date(),
-            error: true,
-          }
-          
-          controller.enqueue(
-            encoder.encode(`data: ${JSON.stringify(errorResponse)}\n\n`)
-          )
-          controller.enqueue(encoder.encode(`data: [DONE]\n\n`))
-          controller.close()
-        }
-      },
-    })
-
-    return new Response(stream, {
-      headers: {
-        "Content-Type": "text/event-stream",
-        "Cache-Control": "no-cache",
-        "Connection": "keep-alive",
-      },
-    })
-  } catch (error) {
-    console.error("Error in langchain-copilot API route:", error)
-    return new Response(JSON.stringify({ error: "Failed to process request" }), {
-      status: 500,
-      headers: { "Content-Type": "application/json" }
-    })
-  }
+  return new StreamingTextResponse(stream);
 }
 
