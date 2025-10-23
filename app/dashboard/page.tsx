@@ -6,6 +6,7 @@ import { ChartAreaInteractive } from "@/components/chart-area-interactive"
 import { SectionCards } from "@/components/section-cards"
 import { DashboardFilters, ViewMode } from "@/components/dashboard-filters"
 import { DashboardFacilityTable } from "@/components/dashboard-facility-table"
+import { AuthGuard } from "@/components/auth-guard"
 import { 
   Asset, 
   AdminArea,
@@ -15,7 +16,7 @@ import {
 } from "@/lib/utils/climate-functions"
 import { sourcesRanked, adminAreaSubdivisions, sourceById } from "@/lib/api"
 
-export default function Page() {
+function DashboardContent() {
   const [viewMode, setViewMode] = React.useState<ViewMode>("multi-state")
   const [selectedRegion, setSelectedRegion] = React.useState<string | null>("Louisiana")
   const [selectedAdminId, setSelectedAdminId] = React.useState<string | null>(null)
@@ -313,5 +314,13 @@ export default function Page() {
         />
       </div>
     </LayoutWrapper>
+  )
+}
+
+export default function Page() {
+  return (
+    <AuthGuard requiredRole="public">
+      <DashboardContent />
+    </AuthGuard>
   )
 }

@@ -1,7 +1,19 @@
 import { NextRequest } from "next/server"
-import { streamText, convertToCoreMessages } from "ai"
+import * as ai from "ai"
 import { openai } from "@ai-sdk/openai"
+import { wrapAISDK } from "langsmith/experimental/vercel"
 import { climateTools } from "@/lib/langchain/tools"
+import { RunTree } from "langsmith/run_trees"
+
+const { streamText } = wrapAISDK(ai)
+const { convertToCoreMessages } = ai
+
+try {
+  const sharedClient = RunTree.getSharedClient()
+  ;(sharedClient as any).multipartStreamingDisabled = true
+} catch (error) {
+  console.warn("LangSmith client initialization failed:", error)
+}
 
 export const runtime = "edge"
 export const maxDuration = 30
@@ -51,8 +63,28 @@ function buildTools(selectedState?: string | null) {
   return toolHandlers
 }
 
+function ensureLangSmithTracingDefaults() {
+  if (!process.env.LANGSMITH_API_KEY) {
+    return
+  }
+
+  if (!process.env.LANGSMITH_TRACING) {
+    process.env.LANGSMITH_TRACING = "true"
+  }
+
+  if (!process.env.LANGSMITH_ENDPOINT) {
+    process.env.LANGSMITH_ENDPOINT = "https://api.smith.langchain.com"
+  }
+
+  if (!process.env.LANGSMITH_PROJECT) {
+    process.env.LANGSMITH_PROJECT = "devdays-climate-copilot"
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
+    ensureLangSmithTracingDefaults()
+
     const { messages, selectedState } = await req.json()
 
     if (!messages || !Array.isArray(messages) || messages.length === 0) {
@@ -110,6 +142,14 @@ When calling functions:
 Be concise but informative. Focus on actionable insights.`,
       tools: buildTools(selectedState),
       toolChoice: "auto",
+      experimental_telemetry: {
+        isEnabled: true,
+        functionId: "langchain-copilot",
+        metadata: {
+          selected_state: selectedState || "None",
+          message_count: deduplicatedMessages.length,
+        },
+      },
     })
 
     return result.toUIMessageStreamResponse()

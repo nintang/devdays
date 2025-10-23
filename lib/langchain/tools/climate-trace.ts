@@ -156,15 +156,20 @@ export class GetEmissionsDataTool extends StructuredTool {
       }
 
       const filteredSources = sources.filter(source => source.name)
+      const requestedLimit = Math.max(1, limit ?? 100)
 
-      // Calculate totals
-      const totalEmissions = filteredSources.reduce((sum, source) => {
+      const sortedSources = [...filteredSources].sort(
+        (a, b) => (b.emissionsQuantity || 0) - (a.emissionsQuantity || 0)
+      )
+      const topSources = sortedSources.slice(0, requestedLimit)
+
+      const totalEmissions = topSources.reduce((sum, source) => {
         return sum + (source.emissionsQuantity || 0)
       }, 0)
 
       // Group by sector for breakdown
       const sectorBreakdown = new Map<string, number>()
-      filteredSources.forEach((source) => {
+      topSources.forEach((source) => {
         const sectorName = source.sector || 'Unknown'
         const emissions = source.emissionsQuantity || 0
         const current = sectorBreakdown.get(sectorName) || 0
@@ -181,10 +186,6 @@ export class GetEmissionsDataTool extends StructuredTool {
         .slice(0, 5)
 
       // Fetch coordinates for top N sources
-      const topSources = filteredSources
-        .sort((a, b) => (b.emissionsQuantity || 0) - (a.emissionsQuantity || 0))
-        .slice(0, limit)
-      
       const locations = await Promise.all(
         topSources.map(async (source) => {
           try {
@@ -214,12 +215,12 @@ export class GetEmissionsDataTool extends StructuredTool {
           }
           return null
         })
-      ).then(locs => locs.filter(l => l !== null))
+      ).then((locs) => locs.filter((loc): loc is NonNullable<typeof loc> => loc !== null))
 
       return {
         region: normalizedRegion || region,
         totalEmissions,
-        assetCount: filteredSources.length,
+        assetCount: locations.length,
         year,
         sector,
         breakdown,
@@ -462,39 +463,63 @@ export class GetClimateTimeSeriesDataTool extends StructuredTool {
         gadmId = await getStateGadmId(normalizedRegion)
       }
 
-      const response = await sourcesRanked({
-        query: {
-          gadmId,
-          limit: 500,
-          sectors: sector ? [sector] : undefined,
+      const seriesResults: Array<{ year: number; value: number; assetCount: number }> = []
+
+      for (const year of years) {
+        try {
+          const yearlyResponse = await sourcesRanked({
+            query: {
+              gadmId,
+              limit: 500,
+              sectors: sector ? [sector] : undefined,
+              year,
+            }
+          })
+
+          if (yearlyResponse.error || !Array.isArray(yearlyResponse.data)) {
+            console.warn(`Time series: No data for ${normalizedRegion || region} in ${year}`)
+            seriesResults.push({ year, value: 0, assetCount: 0 })
+            continue
+          }
+
+          const assetsForYear = yearlyResponse.data.filter((asset: any) => asset.name)
+          const totalForYear = assetsForYear.reduce((sum: number, asset: any) => {
+            const emissions = asset.emissionsQuantity || 0
+            return sum + emissions
+          }, 0)
+
+          seriesResults.push({
+            year,
+            value: totalForYear,
+            assetCount: assetsForYear.length,
+          })
+        } catch (yearError) {
+          console.error(`Time series: Failed to fetch ${year} data for ${normalizedRegion || region}`, yearError)
+          seriesResults.push({ year, value: 0, assetCount: 0 })
         }
-      })
-
-      if (response.error || !response.data) {
-        return { error: "Failed to fetch time series data", data: [] }
       }
 
-      const assetsData = response.data
-      if (!Array.isArray(assetsData)) {
-        return { error: "Invalid data structure", data: [] }
+      const filteredSeries = seriesResults.filter(point => point.value > 0)
+
+      if (filteredSeries.length === 0) {
+        return {
+          region: normalizedRegion || region,
+          startYear,
+          endYear,
+          data: [],
+          sector,
+          totalDataPoints: 0,
+          disclaimer: "No historical data found for the selected range. Climate TRACE v7 provides annual values starting in 2021.",
+        }
       }
 
-      const filteredAssets = assetsData.filter((asset: any) => asset.name)
-
-      console.log(`Time series: Found ${filteredAssets.length} assets in ${normalizedRegion || region}`)
-
-      // Calculate total emissions
-      const totalEmissions = filteredAssets.reduce((sum: number, asset: any) => {
-        const emissions = asset.emissionsQuantity || 0
-        return sum + emissions
-      }, 0)
-
-      // Create time series with current total
-      const timeSeriesData = years.map(year => ({
-        year,
-        value: totalEmissions,
-        label: year.toString()
+      const timeSeriesData = filteredSeries.map(point => ({
+        year: point.year,
+        value: point.value,
+        label: point.year.toString(),
       }))
+
+      const earliestYear = Math.min(...filteredSeries.map(point => point.year))
 
       return {
         region: normalizedRegion || region,
@@ -502,8 +527,10 @@ export class GetClimateTimeSeriesDataTool extends StructuredTool {
         endYear,
         data: timeSeriesData,
         sector,
-        totalDataPoints: filteredAssets.length,
-        disclaimer: "Note: Shows current emission totals, not historical year-by-year changes. Historical data not available from API.",
+        totalDataPoints: filteredSeries.reduce((sum, point) => sum + point.assetCount, 0),
+        disclaimer: earliestYear > startYear
+          ? `Annual data is available from ${earliestYear} onward. Showing totals through ${endYear}.`
+          : "Annual totals reflect Climate TRACE v7 data and may be unavailable for earlier years.",
       }
     } catch (error) {
       console.error("Error in getClimateTimeSeries:", error)

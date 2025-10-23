@@ -54,7 +54,7 @@ export function ChartCard({
 
     const commonProps = {
       data: action.data,
-      margin: { top: 5, right: 10, left: 10, bottom: 5 },
+      margin: { top: 12, right: 18, left: 18, bottom: 10 },
     }
 
     switch (action.chartType) {
@@ -71,6 +71,8 @@ export function ChartCard({
               <YAxis
                 className="text-xs"
                 tick={{ fill: "hsl(var(--muted-foreground))" }}
+                tickFormatter={(value: number) => `${(value / 1_000_000).toFixed(1)}M`}
+                width={56}
               />
               <ChartTooltip content={<ChartTooltipContent />} />
               <Bar dataKey="value" fill="var(--color-value)" radius={[4, 4, 0, 0]} />
@@ -80,9 +82,9 @@ export function ChartCard({
       
       case "line":
         return (
-          <ChartContainer config={chartConfig} className="h-[200px] w-full">
+          <ChartContainer config={chartConfig} className="h-[220px] w-full">
             <LineChart {...commonProps}>
-              <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+              <CartesianGrid strokeDasharray="4 4" strokeOpacity={0.3} />
               <XAxis
                 dataKey="label"
                 className="text-xs"
@@ -91,14 +93,27 @@ export function ChartCard({
               <YAxis
                 className="text-xs"
                 tick={{ fill: "hsl(var(--muted-foreground))" }}
+                tickFormatter={(value: number) => `${(value / 1_000_000).toFixed(1)}M`}
+                domain={["dataMin", "dataMax"]}
+                width={56}
               />
-              <ChartTooltip content={<ChartTooltipContent />} />
+              <ChartTooltip
+                content={
+                  <ChartTooltipContent
+                    formatter={(value: number) => [
+                      `${value.toLocaleString()} tons`,
+                      action.yAxisLabel || "Value",
+                    ]}
+                  />
+                }
+              />
               <Line
                 type="monotone"
                 dataKey="value"
                 stroke="var(--color-value)"
-                strokeWidth={2}
-                dot={{ fill: "var(--color-value)" }}
+                strokeWidth={3}
+                dot={{ fill: "var(--color-value)", r: 5 }}
+                activeDot={{ r: 7 }}
               />
             </LineChart>
           </ChartContainer>
@@ -117,6 +132,8 @@ export function ChartCard({
               <YAxis
                 className="text-xs"
                 tick={{ fill: "hsl(var(--muted-foreground))" }}
+                tickFormatter={(value: number) => `${(value / 1_000_000).toFixed(1)}M`}
+                width={56}
               />
               <ChartTooltip content={<ChartTooltipContent />} />
               <Area
@@ -159,4 +176,3 @@ export function ChartCard({
     </ActionCardWrapper>
   )
 }
-
