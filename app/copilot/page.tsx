@@ -97,6 +97,9 @@ export default function Page() {
   
   // Track if we're currently submitting to prevent duplicate question actions
   const isSubmittingRef = React.useRef(false)
+  
+  // Store the current question action ID for answer capture
+  const currentQuestionIdRef = React.useRef<string | null>(null)
 
   // AI Chat integration
   const { messages, sendMessage, status, stop } = useChat({
@@ -126,9 +129,28 @@ export default function Page() {
           processedToolCallsRef.current.add(toolCallId)
           
           const toolName = part.type === 'dynamic-tool' ? part.toolName : part.type.replace('tool-', '')
-          processToolResult(toolName, part.output, part.input)
+          processToolResult(toolName, part.output, part.input, message)
         }
       })
+      
+      // If no tool calls were made, check if this is an answer-only response
+      if (toolParts.length === 0 && currentQuestionIdRef.current) {
+        const textParts = message.parts.filter((p: any) => p.type === 'text')
+        if (textParts.length > 0) {
+          const answerText = textParts.map((p: any) => p.text).join('')
+          setActions(prev => prev.map(action => {
+            if (action.id === currentQuestionIdRef.current && action.type === 'question' && action.status === 'in_progress') {
+              return {
+                ...action,
+                status: 'completed',
+                answer: answerText,
+              } as QuestionAction
+            }
+            return action
+          }))
+          currentQuestionIdRef.current = null
+        }
+      }
     },
     onError: (error: Error) => {
       console.error('Chat error:', error)
@@ -159,6 +181,7 @@ export default function Page() {
     
     setActions(prev => [questionAction, ...prev])
     setActiveActionId(questionAction.id)
+    currentQuestionIdRef.current = questionAction.id // Set the current question ID
     
     // Send message and clear input
     sendMessage({ text: input })
@@ -170,7 +193,7 @@ export default function Page() {
     }, 500)
   }
 
-  const processToolResult = (toolName: string, result: any, _args: any) => {
+  const processToolResult = (toolName: string, result: any, _args: any, message: any) => {
     try {
       const actionId = crypto.randomUUID()
       
@@ -327,22 +350,20 @@ export default function Page() {
         case 'answerQuestion': {
           // Update the existing question action with the answer from the AI
           // The answer is in the text parts of the message, not the tool output
-          setTimeout(() => {
-            setActions(prev => prev.map(action => {
-              if (action.type === 'question' && action.status === 'in_progress') {
-                const lastMessage = messages[messages.length - 1]
-                const textParts = lastMessage?.parts?.filter((p: any) => p.type === 'text') || []
-                const answerText = textParts.map((p: any) => p.text).join('') || 'Answer provided'
-                
-                return {
-                  ...action,
-                  status: 'completed',
-                  answer: answerText,
-                } as QuestionAction
-              }
-              return action
-            }))
-          }, 100) // Small delay to ensure messages are updated
+          const textParts = message?.parts?.filter((p: any) => p.type === 'text') || []
+          const answerText = textParts.map((p: any) => p.text).join('') || 'Answer provided'
+          
+          setActions(prev => prev.map(action => {
+            if (action.type === 'question' && action.status === 'in_progress') {
+              return {
+                ...action,
+                status: 'completed',
+                answer: answerText,
+              } as QuestionAction
+            }
+            return action
+          }))
+          currentQuestionIdRef.current = null
           break
         }
       }
@@ -1037,6 +1058,7 @@ export default function Page() {
                 onActionDelete={handleActionDelete}
                 onLocationClick={handleLocationClick}
                 onClearAll={handleClearAll}
+                onPrefillPrompt={(p) => setInput(p)}
               />
             </>
           )}

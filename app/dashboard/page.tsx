@@ -13,7 +13,7 @@ import {
   getSectorBreakdown, 
   calculateCCUSOpportunity 
 } from "@/lib/utils/climate-functions"
-import { getAssets, searchAdmins } from "@/lib/api"
+import { sourcesRanked, adminAreaSubdivisions, sourceById } from "@/lib/api"
 
 export default function Page() {
   const [viewMode, setViewMode] = React.useState<ViewMode>("multi-state")
@@ -28,46 +28,48 @@ export default function Page() {
   const [loadingParishes, setLoadingParishes] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
 
-  // Fetch Louisiana state admin ID on mount
+  // Fetch all US states on mount
   React.useEffect(() => {
-    console.log("Fetching Louisiana state admin ID...")
-    searchAdmins({
-      query: {
-        limit: 1,
-        name: "Louisiana",
-        level: 1, // State level
+    console.log("Fetching US states...")
+    adminAreaSubdivisions({
+      path: {
+        id: "USA" // Get all US states
       }
     })
       .then((response) => {
         if (response.data && Array.isArray(response.data) && response.data.length > 0) {
-          const louisiana = response.data[0] as AdminArea
-          console.log("Louisiana state admin ID:", louisiana.Id)
-          setStateAdminIds({ Louisiana: louisiana.Id })
+          console.log(`Found ${response.data.length} US states`)
           
-          // Set as default adminId if we don't have one yet
-          if (!selectedAdminId) {
-            setSelectedAdminId(louisiana.Id)
+          // Find Louisiana and store its ID
+          const louisiana = response.data.find(state => state.name?.includes("Louisiana"))
+          if (louisiana) {
+            const louisianaId = louisiana.id || ''
+            console.log("Louisiana state ID:", louisianaId)
+            setStateAdminIds({ Louisiana: louisianaId })
+            
+            // Set as default adminId if we don't have one yet
+            if (!selectedAdminId) {
+              setSelectedAdminId(louisianaId)
+            }
           }
         }
       })
       .catch((err) => {
-        console.error("Failed to load Louisiana state ID:", err)
+        console.error("Failed to load US states:", err)
       })
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // Fetch Louisiana parishes when switching to parish view
   React.useEffect(() => {
-    if (viewMode === "parish" && parishes.length === 0) {
+    if (viewMode === "parish" && parishes.length === 0 && stateAdminIds.Louisiana) {
       setLoadingParishes(true)
-      console.log("Fetching Louisiana parishes...")
+      console.log("Fetching Louisiana parishes using subdivisions endpoint...")
       
-      // Search for Louisiana parishes (level 2 = county/parish level)
-      searchAdmins({
-        query: {
-          limit: 100,
-          name: "Louisiana",
-          level: 2,
+      // Get Louisiana parishes using the subdivisions endpoint with Louisiana's ID
+      adminAreaSubdivisions({
+        path: {
+          id: stateAdminIds.Louisiana // Use Louisiana's state ID to get its parishes
         }
       })
         .then((response) => {
@@ -79,10 +81,15 @@ export default function Page() {
               console.log("First parish sample:", response.data[0])
             }
             
-            setParishes(response.data as AdminArea[])
+            const parishData = response.data.map(p => ({
+              Id: p.id || '',
+              Name: p.name || '',
+              Type: `Level ${p.level || 2}`,
+            }))
+            setParishes(parishData)
             // Set first parish as default
-            if (response.data.length > 0) {
-              const firstParish = response.data[0] as AdminArea
+            if (parishData.length > 0) {
+              const firstParish = parishData[0]
               console.log("Setting default parish:", firstParish.Name, "ID:", firstParish.Id)
               setSelectedRegion(firstParish.Name)
               setSelectedAdminId(firstParish.Id)
@@ -99,37 +106,27 @@ export default function Page() {
           setLoadingParishes(false)
         })
     }
-  }, [viewMode, parishes.length])
+  }, [viewMode, parishes.length, stateAdminIds.Louisiana])
 
-  // Fetch assets based on filters
+  // Fetch sources based on filters
   React.useEffect(() => {
     setLoadingAssets(true)
     setError(null)
     
-    const queryParams: any = {
-      limit: 1000, // Increase limit to get more data
-      countries: ["USA" as import("@/lib/api").Country],
-      ...(selectedSector && { sectors: [selectedSector as import("@/lib/api").Sector] }),
-    }
-    
-    // The adminId from searchAdmins returns strings like "USA.19_1"
-    // But the assets API expects an integer adminId
-    // Unfortunately, they use different ID formats!
-    // For now, skip the adminId filter and just get all USA assets
-    // We'll filter client-side by coordinates
-    
-    console.log("Note: adminId filter disabled due to ID format mismatch")
-    console.log("Selected adminId:", selectedAdminId)
-    
-    console.log("Fetching assets with params:", queryParams)
-    console.log("Selected region:", selectedRegion)
+    console.log("Fetching sources for region:", selectedRegion)
     console.log("View mode:", viewMode)
+    console.log("Selected adminId:", selectedAdminId)
+    console.log("Selected sector:", selectedSector)
 
-    getAssets({
-      query: queryParams
+    sourcesRanked({
+      query: {
+        limit: 1000,
+        gadmId: selectedAdminId || undefined, // Use the gadmId for geographic filtering
+        ...(selectedSector && { sectors: [selectedSector] }),
+      }
     })
       .then((response) => {
-        console.log("Assets API response:", response)
+        console.log("Sources API response:", response)
         console.log("Response error?", response.error)
         console.log("Response data?", !!response.data)
         
@@ -149,81 +146,85 @@ export default function Page() {
         } else if (response.data) {
           console.log("Raw response.data:", response.data)
           console.log("Is array?", Array.isArray(response.data))
-          console.log("Data type:", typeof response.data)
-          console.log("Response data keys:", Object.keys(response.data))
           
-          // Handle different response structures
-          let assetsData: any[] = []
+          // v7 API returns an array of sources directly
+          let sourcesData: any[] = []
           
           if (Array.isArray(response.data)) {
-            assetsData = response.data
-          } else if (typeof response.data === 'object') {
-            // Check for common property names that might contain the assets array
-            const possibleKeys = ['assets', 'data', 'results', 'items', 'sources']
-            for (const key of possibleKeys) {
-              if (key in response.data && Array.isArray((response.data as any)[key])) {
-                console.log(`Found assets array in response.data.${key}`)
-                assetsData = (response.data as any)[key]
-                break
-              }
-            }
-            
-            // If no array found in nested properties, log the entire structure
-            if (assetsData.length === 0) {
-              console.log("Full response.data structure:", JSON.stringify(response.data, null, 2))
-            }
+            sourcesData = response.data
+          } else {
+            console.error("Unexpected response structure, expected array")
+            setAssets([])
+            return
           }
           
-          console.log("Parsed assets count (before client-side filter):", assetsData.length)
+          console.log("Sources count:", sourcesData.length)
           
-          // Louisiana bounding box for client-side filtering
-          const LOUISIANA_BOUNDS = {
-            west: -94.043,
-            east: -88.817,
-            south: 28.928,
-            north: 33.019
-          }
+          // API already filters by gadmId, so no need for client-side filtering
+          // Fetch detailed info for sources to get coordinates
+          // Limit to top 100 sources to avoid too many API calls
+          const topSources = sourcesData
+            .sort((a, b) => (b.emissionsQuantity || 0) - (a.emissionsQuantity || 0))
+            .slice(0, 100)
           
-          // Filter assets by coordinates (client-side geographic filtering)
-          if (selectedRegion === "Louisiana" && viewMode === "multi-state") {
-            // Filter by Louisiana state bounds
-            const originalCount = assetsData.length
-            assetsData = assetsData.filter((asset: any) => {
-              const coords = asset.Centroid?.Geometry || asset.geometry?.coordinates || asset.Geometry?.coordinates || [0, 0]
-              const [lon, lat] = coords
-              
-              return lon >= LOUISIANA_BOUNDS.west && 
-                     lon <= LOUISIANA_BOUNDS.east && 
-                     lat >= LOUISIANA_BOUNDS.south && 
-                     lat <= LOUISIANA_BOUNDS.north
-            })
-            console.log(`Filtered from ${originalCount} to ${assetsData.length} Louisiana assets`)
-          } else if (viewMode === "parish" && selectedRegion && parishes.length > 0) {
-            // Find the selected parish and filter by its approximate bounds
-            const selectedParish = parishes.find(p => p.Name === selectedRegion)
-            if (selectedParish) {
-              console.log("Filtering by parish:", selectedParish.Name)
-              // For parishes, we'd need their bounding boxes
-              // For now, just filter by Louisiana bounds
-              const originalCount = assetsData.length
-              assetsData = assetsData.filter((asset: any) => {
-                const coords = asset.Centroid?.Geometry || asset.geometry?.coordinates || asset.Geometry?.coordinates || [0, 0]
-                const [lon, lat] = coords
+          console.log(`Fetching details for top ${topSources.length} sources...`)
+          
+          const assetsWithDetails = await Promise.all(
+            topSources.map(async (source) => {
+              try {
+                // Fetch full source details to get coordinates
+                const detailsResponse = await sourceById({
+                  path: { id: source.id || 0 }
+                })
                 
-                return lon >= LOUISIANA_BOUNDS.west && 
-                       lon <= LOUISIANA_BOUNDS.east && 
-                       lat >= LOUISIANA_BOUNDS.south && 
-                       lat <= LOUISIANA_BOUNDS.north
-              })
-              console.log(`Parish filter: ${originalCount} → ${assetsData.length} assets in Louisiana`)
-            }
-          }
+                if (detailsResponse.data?.centroid) {
+                  const centroid = detailsResponse.data.centroid
+                  return {
+                    id: source.id,
+                    Id: source.id,
+                    name: source.name,
+                    Name: source.name,
+                    Sector: source.sector,
+                    properties: {
+                      name: source.name,
+                      sector: source.sector,
+                    },
+                    EmissionsSummary: [{
+                      EmissionsQuantity: source.emissionsQuantity || 0
+                    }],
+                    Centroid: {
+                      Geometry: [centroid.longitude || 0, centroid.latitude || 0]
+                    }
+                  }
+                }
+              } catch (err) {
+                console.error(`Failed to fetch details for source ${source.id}:`, err)
+              }
+              
+              // Fallback without coordinates
+              return {
+                id: source.id,
+                Id: source.id,
+                name: source.name,
+                Name: source.name,
+                Sector: source.sector,
+                properties: {
+                  name: source.name,
+                  sector: source.sector,
+                },
+                EmissionsSummary: [{
+                  EmissionsQuantity: source.emissionsQuantity || 0
+                }],
+              }
+            })
+          )
+          
+          const assetsData = assetsWithDetails.filter(a => a !== undefined)
           
           if (assetsData.length > 0) {
-            console.log("First asset sample:", assetsData[0])
-            console.log("First 5 asset names:", assetsData.slice(0, 5).map((a: any) => 
-              a.Name || a.name || a.properties?.name || 'Unknown'
-            ))
+            console.log("First source with details:", assetsData[0])
+            const withCoords = assetsData.filter(a => a.Centroid?.Geometry)
+            console.log(`${withCoords.length} sources have coordinates`)
           }
           
           setAssets(assetsData as Asset[])

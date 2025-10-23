@@ -1,71 +1,103 @@
-import Link from "next/link";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
-import { IconMessageChatbot, IconChartBar } from "@tabler/icons-react";
+"use client"
+
+import Image from "next/image"
+import heroImg from "./hero/hero.webp"
+import { ShaderBackground } from "@/components/ui/hero-shader"
 
 export default function Home() {
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen p-8 bg-gradient-to-b from-background to-muted/20">
-      <div className="max-w-5xl w-full space-y-8">
-        <div className="text-center space-y-4">
-          <h1 className="text-4xl font-bold tracking-tight sm:text-5xl md:text-6xl">
-            Vera
-          </h1>
-          <p className="text-xl text-muted-foreground max-w-3xl mx-auto mb-2">
-            Verification, Emissions Reporting & Accountability
-          </p>
-          <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-            Explore emissions data and get AI-powered insights for your facility management needs
-          </p>
-        </div>
+    <div className="w-full min-h-screen">
+      <ShaderBackground>
+        <Image src={heroImg} alt="Hero background" fill priority className="absolute inset-0 object-cover" />
+        <div className="absolute inset-0 bg-black/40" />
+        <header className="relative z-20 flex items-center justify-between p-6">
+          {/* Logo */}
+          <div className="flex items-center">
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 392.02 324.6"
+              fill="currentColor"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                fill="#fff200"
+                d="M268.08,0c-27.4,0-51.41,4.43-72.07,13.26C175.36,4.43,151.35,0,123.95,0H0v324.6h123.95c27.37,0,51.38-4.58,72.07-13.7,20.69,9.12,44.7,13.7,72.07,13.7h123.95V0h-123.95ZM324.09,268.36h-47.91c-20.25,0-37.3-4.05-51.18-12.15-12.28-7.17-21.94-17.41-28.99-30.7h0c-7.05,13.29-16.71,23.53-28.99,30.7-13.87,8.1-30.93,12.15-51.18,12.15h-47.91V56.24h47.91c19.8,0,36.67,4.01,50.61,12.04,12.51,7.2,22.35,17.47,29.55,30.77h0c7.2-13.3,17.04-23.57,29.55-30.77,13.95-8.02,30.82-12.04,50.61-12.04h47.91v212.13Z"
+              ></path>
+            </svg>
+          </div>
 
-        <div className="grid md:grid-cols-2 gap-6 mt-12">
-          <Link href="/copilot" className="group">
-            <Card className="h-full transition-all duration-300 hover:shadow-lg hover:scale-[1.02] cursor-pointer border-2 hover:border-primary">
-              <CardHeader>
-                <div className="flex items-center gap-3 mb-2">
-                  <div className="p-2 rounded-lg bg-primary/10 group-hover:bg-primary/20 transition-colors">
-                    <IconMessageChatbot className="h-6 w-6 text-primary" />
-                  </div>
-                  <CardTitle className="text-2xl">AI Copilot</CardTitle>
-                </div>
-                <CardDescription className="text-base">
-                  Interactive AI assistant for emissions insights
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-muted-foreground">
-                  Chat with our AI to explore emissions data, analyze trends, 
-                  research facilities, and get intelligent recommendations for 
-                  verification and reporting.
-                </p>
-              </CardContent>
-            </Card>
-          </Link>
+          {/* Navigation */}
+          <nav className="flex items-center space-x-2">
+            <a
+              href="#"
+              className="text-white/80 hover:text-white text-xs font-light px-3 py-2 rounded-full hover:bg-white/10 transition-all duration-200"
+            >
+              Products
+            </a>
+            <a
+              href="#"
+              className="text-white/80 hover:text-white text-xs font-light px-3 py-2 rounded-full hover:bg-white/10 transition-all duration-200"
+            >
+              Pricing
+            </a>
+            <a
+              href="#"
+              className="text-white/80 hover:text-white text-xs font-light px-3 py-2 rounded-full hover:bg-white/10 transition-all duration-200"
+            >
+              Docs
+            </a>
+          </nav>
 
-          <Link href="/dashboard" className="group">
-            <Card className="h-full transition-all duration-300 hover:shadow-lg hover:scale-[1.02] cursor-pointer border-2 hover:border-primary">
-              <CardHeader>
-                <div className="flex items-center gap-3 mb-2">
-                  <div className="p-2 rounded-lg bg-primary/10 group-hover:bg-primary/20 transition-colors">
-                    <IconChartBar className="h-6 w-6 text-primary" />
-                  </div>
-                  <CardTitle className="text-2xl">Dashboard</CardTitle>
-                </div>
-                <CardDescription className="text-base">
-                  Visual analytics and facility data
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-muted-foreground">
-                  Access comprehensive facility data, emissions reports, and interactive 
-                  visualizations. Filter by location, analyze trends, and export data for 
-                  your reporting needs.
-                </p>
-              </CardContent>
-            </Card>
-          </Link>
-        </div>
-      </div>
+          {/* Login Button Group with Arrow */}
+          <div
+            id="gooey-btn"
+            className="relative flex items-center group"
+            style={{ filter: "url(#gooey-filter)" }}
+          >
+            <button className="absolute right-0 px-2.5 py-2 rounded-full bg-white text-black font-normal text-xs transition-all duration-300 hover:bg-white/90 cursor-pointer h-8 flex items-center justify-center -translate-x-10 group-hover:-translate-x-19 z-0">
+              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M7 17L17 7M17 7H7M17 7V17"
+                />
+              </svg>
+            </button>
+            <button className="px-6 py-2 rounded-full bg-white text-black font-normal text-xs transition-all duration-300 hover:bg-white/90 cursor-pointer h-8 flex items-center z-10">
+              Login
+            </button>
+          </div>
+        </header>
+        <main className="absolute bottom-8 left-8 z-20 max-w-lg">
+          <div className="text-left">
+
+            {/* Main Heading */}
+            <h1 className="text-5xl md:text-6xl leading-14 tracking-tight text-white mb-4 drop-shadow-lg">
+              <span className="italic instrument">Vera</span>
+              <br />
+              <span className="tracking-tight text-white font-bold">Emissions Insights</span>
+            </h1>
+
+            {/* Description */}
+            <p className="text-xs font-light text-white/90 mb-4 leading-relaxed drop-shadow-md max-w-md">
+              Explore facility data, analyze trends, and generate verification-ready reports
+              with AI-powered guidance for emissions reporting and accountability.
+            </p>
+
+            {/* Buttons */}
+            <div className="flex items-center gap-4 flex-wrap">
+              <a href="/copilot" className="px-8 py-3 rounded-full bg-white text-black font-normal text-xs transition-all duration-200 hover:bg-white/90 cursor-pointer">
+                Launch AI Copilot
+              </a>
+              <a href="/dashboard" className="px-8 py-3 rounded-full bg-transparent border border-white/30 text-white font-normal text-xs transition-all duration-200 hover:bg-white/10 hover:border-white/50 cursor-pointer">
+                View Dashboard
+              </a>
+            </div>
+          </div>
+        </main>
+      </ShaderBackground>
     </div>
-  );
+  )
 }

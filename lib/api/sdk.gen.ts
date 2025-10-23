@@ -2,7 +2,7 @@
 
 import type { Client, Options as Options2, TDataShape } from './client';
 import { client } from './client.gen';
-import type { GetAdminGeojsonData, GetAdminGeojsonErrors, GetAdminGeojsonResponses, GetAssetByIdData, GetAssetByIdErrors, GetAssetByIdResponses, GetAssetEmissionsData, GetAssetEmissionsErrors, GetAssetEmissionsResponses, GetAssetsData, GetAssetsErrors, GetAssetsResponses, GetContinentsData, GetContinentsResponses, GetCountriesData, GetCountriesResponses, GetEmissionsData, GetEmissionsErrors, GetEmissionsResponses, GetGasesData, GetGasesResponses, GetGroupsData, GetGroupsResponses, GetSectorsData, GetSectorsResponses, GetSubsectorsData, GetSubsectorsResponses, SearchAdminsData, SearchAdminsErrors, SearchAdminsResponses } from './types.gen';
+import type { AdminAreaByIdData, AdminAreaByIdErrors, AdminAreaByIdResponses, AdminAreaSearchData, AdminAreaSearchErrors, AdminAreaSearchResponses, AdminAreaSubdivisionsData, AdminAreaSubdivisionsErrors, AdminAreaSubdivisionsResponses, CitiesSearchData, CitiesSearchErrors, CitiesSearchResponses, DefineContinentDetailsData, DefineContinentDetailsErrors, DefineContinentDetailsResponses, DefineContinentsData, DefineContinentsErrors, DefineContinentsResponses, DefineCountriesData, DefineCountriesErrors, DefineCountriesResponses, DefineCountryDetailsData, DefineCountryDetailsErrors, DefineCountryDetailsResponses, DefineCountrygroupDetailsData, DefineCountrygroupDetailsErrors, DefineCountrygroupDetailsResponses, DefineCountrygroupsData, DefineCountrygroupsErrors, DefineCountrygroupsResponses, DefineGasesData, DefineGasesErrors, DefineGasesResponses, DefineSectorDetailsData, DefineSectorDetailsErrors, DefineSectorDetailsResponses, DefineSectorsData, DefineSectorsErrors, DefineSectorsResponses, DefineSubsectorDetailsData, DefineSubsectorDetailsErrors, DefineSubsectorDetailsResponses, DefineSubsectorsData, DefineSubsectorsErrors, DefineSubsectorsResponses, GetAggregateEmissionsData, GetAggregateEmissionsErrors, GetAggregateEmissionsResponses, OwnersSearchData, OwnersSearchErrors, OwnersSearchResponses, RankCountriesByEmissionsData, RankCountriesByEmissionsErrors, RankCountriesByEmissionsResponses, SourceByIdData, SourceByIdErrors, SourceByIdResponses, SourcesRankedData, SourcesRankedErrors, SourcesRankedResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean> = Options2<TData, ThrowOnError> & {
     /**
@@ -19,141 +19,268 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 };
 
 /**
- * Search emissions sources
+ * Administrative Areas Search
  *
- * Returns a JSON list of sources matching the search parameters, along with the centroid of each source location.
+ * Search Administrative Areas by name, bounding box, or level
  */
-export const getAssets = <ThrowOnError extends boolean = false>(options?: Options<GetAssetsData, ThrowOnError>) => {
-    return (options?.client ?? client).get<GetAssetsResponses, GetAssetsErrors, ThrowOnError>({
-        url: '/v6/assets',
+export const adminAreaSearch = <ThrowOnError extends boolean = false>(options?: Options<AdminAreaSearchData, ThrowOnError>) => {
+    return (options?.client ?? client).get<AdminAreaSearchResponses, AdminAreaSearchErrors, ThrowOnError>({
+        url: '/v7/admins',
         ...options
     });
 };
 
 /**
- * Details on a single emissions source
+ * Administrative Area By ID
  *
- * Detail on a single emissions source, including ownership information
+ * Get details about an administrative area.
  */
-export const getAssetById = <ThrowOnError extends boolean = false>(options: Options<GetAssetByIdData, ThrowOnError>) => {
-    return (options.client ?? client).get<GetAssetByIdResponses, GetAssetByIdErrors, ThrowOnError>({
-        url: '/v6/assets/{sourceId}',
+export const adminAreaById = <ThrowOnError extends boolean = false>(options: Options<AdminAreaByIdData, ThrowOnError>) => {
+    return (options.client ?? client).get<AdminAreaByIdResponses, AdminAreaByIdErrors, ThrowOnError>({
+        url: '/v7/admins/:id',
         ...options
     });
 };
 
 /**
- * Filter and summarize source emissions
+ * Administrative Area Subdivisions
  *
- * Emissions from the sources defined by the group of filters provided. The emissions are grouped by country or continent, with country taking precendence
+ * List the subdivisions one level below an administrative area.
+ * Specify a country to list its states or specify a state to list its counties.
  */
-export const getAssetEmissions = <ThrowOnError extends boolean = false>(options?: Options<GetAssetEmissionsData, ThrowOnError>) => {
-    return (options?.client ?? client).get<GetAssetEmissionsResponses, GetAssetEmissionsErrors, ThrowOnError>({
-        url: '/v6/assets/emissions',
+export const adminAreaSubdivisions = <ThrowOnError extends boolean = false>(options: Options<AdminAreaSubdivisionsData, ThrowOnError>) => {
+    return (options.client ?? client).get<AdminAreaSubdivisionsResponses, AdminAreaSubdivisionsErrors, ThrowOnError>({
+        url: '/v7/admins/:id/subdivisions',
         ...options
     });
 };
 
 /**
- * Emissions summarized by country
+ * Cities Search
  *
- * Returns emissions aggregated by country for a given list of sectors or subsectors. Either the sectors or subsectors parameter is required - sectors take precedence
+ * Search Urban Areas by name, country, or bounding box
  */
-export const getEmissions = <ThrowOnError extends boolean = false>(options?: Options<GetEmissionsData, ThrowOnError>) => {
-    return (options?.client ?? client).get<GetEmissionsResponses, GetEmissionsErrors, ThrowOnError>({
-        url: '/v6/country/emissions',
+export const citiesSearch = <ThrowOnError extends boolean = false>(options?: Options<CitiesSearchData, ThrowOnError>) => {
+    return (options?.client ?? client).get<CitiesSearchResponses, CitiesSearchErrors, ThrowOnError>({
+        url: '/v7/cities',
         ...options
     });
 };
 
 /**
- * Search for administrative areas
+ * Continents
  *
- * Returns a list of administrative areas matching the given parameters
+ * List continents
  */
-export const searchAdmins = <ThrowOnError extends boolean = false>(options?: Options<SearchAdminsData, ThrowOnError>) => {
-    return (options?.client ?? client).get<SearchAdminsResponses, SearchAdminsErrors, ThrowOnError>({
-        querySerializer: {
-            array: {
-                explode: false,
-                style: 'form'
-            }
-        },
-        url: '/v6/admins/search',
+export const defineContinents = <ThrowOnError extends boolean = false>(options?: Options<DefineContinentsData, ThrowOnError>) => {
+    return (options?.client ?? client).get<DefineContinentsResponses, DefineContinentsErrors, ThrowOnError>({
+        url: '/v7/definitions/continents',
         ...options
     });
 };
 
 /**
- * Get admininstrative area GeoJSON
+ * Continent details
  *
- * Returns an administrative area in GeoJSON
+ * List countries that are part of the specified continent
  */
-export const getAdminGeojson = <ThrowOnError extends boolean = false>(options: Options<GetAdminGeojsonData, ThrowOnError>) => {
-    return (options.client ?? client).get<GetAdminGeojsonResponses, GetAdminGeojsonErrors, ThrowOnError>({
-        url: '/v6/admins/{adminId}/geojson',
+export const defineContinentDetails = <ThrowOnError extends boolean = false>(options: Options<DefineContinentDetailsData, ThrowOnError>) => {
+    return (options.client ?? client).get<DefineContinentDetailsResponses, DefineContinentDetailsErrors, ThrowOnError>({
+        url: '/v7/definitions/continents/:continent',
         ...options
     });
 };
 
 /**
- * Sector definitions
- */
-export const getSectors = <ThrowOnError extends boolean = false>(options?: Options<GetSectorsData, ThrowOnError>) => {
-    return (options?.client ?? client).get<GetSectorsResponses, unknown, ThrowOnError>({
-        url: '/v6/definitions/sectors',
-        ...options
-    });
-};
-
-/**
- * Subsectors defitions
- */
-export const getSubsectors = <ThrowOnError extends boolean = false>(options?: Options<GetSubsectorsData, ThrowOnError>) => {
-    return (options?.client ?? client).get<GetSubsectorsResponses, unknown, ThrowOnError>({
-        url: '/v6/definitions/subsectors',
-        ...options
-    });
-};
-
-/**
- * Countries defintions
- */
-export const getCountries = <ThrowOnError extends boolean = false>(options?: Options<GetCountriesData, ThrowOnError>) => {
-    return (options?.client ?? client).get<GetCountriesResponses, unknown, ThrowOnError>({
-        url: '/v6/definitions/countries',
-        ...options
-    });
-};
-
-/**
- * Country group definitions
+ * Countries
  *
- * Defines entities like the EU, G77, etc.
+ * List countries
  */
-export const getGroups = <ThrowOnError extends boolean = false>(options?: Options<GetGroupsData, ThrowOnError>) => {
-    return (options?.client ?? client).get<GetGroupsResponses, unknown, ThrowOnError>({
-        url: '/v6/definitions/groups',
+export const defineCountries = <ThrowOnError extends boolean = false>(options?: Options<DefineCountriesData, ThrowOnError>) => {
+    return (options?.client ?? client).get<DefineCountriesResponses, DefineCountriesErrors, ThrowOnError>({
+        url: '/v7/definitions/countries',
         ...options
     });
 };
 
 /**
- * Continents definitions
+ * Country details
+ *
+ * Details of the specified country
  */
-export const getContinents = <ThrowOnError extends boolean = false>(options?: Options<GetContinentsData, ThrowOnError>) => {
-    return (options?.client ?? client).get<GetContinentsResponses, unknown, ThrowOnError>({
-        url: '/v6/definitions/continents',
+export const defineCountryDetails = <ThrowOnError extends boolean = false>(options: Options<DefineCountryDetailsData, ThrowOnError>) => {
+    return (options.client ?? client).get<DefineCountryDetailsResponses, DefineCountryDetailsErrors, ThrowOnError>({
+        url: '/v7/definitions/countries/:country',
         ...options
     });
 };
 
 /**
- * Gases definitions
+ * Country Groups
+ *
+ * List country groups
  */
-export const getGases = <ThrowOnError extends boolean = false>(options?: Options<GetGasesData, ThrowOnError>) => {
-    return (options?.client ?? client).get<GetGasesResponses, unknown, ThrowOnError>({
-        url: '/v6/definitions/gases',
+export const defineCountrygroups = <ThrowOnError extends boolean = false>(options?: Options<DefineCountrygroupsData, ThrowOnError>) => {
+    return (options?.client ?? client).get<DefineCountrygroupsResponses, DefineCountrygroupsErrors, ThrowOnError>({
+        url: '/v7/definitions/countrygroups',
+        ...options
+    });
+};
+
+/**
+ * Country Group details
+ *
+ * List countries that are part of the specified country group
+ */
+export const defineCountrygroupDetails = <ThrowOnError extends boolean = false>(options: Options<DefineCountrygroupDetailsData, ThrowOnError>) => {
+    return (options.client ?? client).get<DefineCountrygroupDetailsResponses, DefineCountrygroupDetailsErrors, ThrowOnError>({
+        url: '/v7/definitions/countrygroups/:group',
+        ...options
+    });
+};
+
+/**
+ * Gases
+ *
+ * List gases. GHGs (ch4, co2, co2e_100yr, co2e_20yr, n2o) are supported throughout the API.
+ * In addition, there are non-GHG emissions data available for some sources.
+ */
+export const defineGases = <ThrowOnError extends boolean = false>(options?: Options<DefineGasesData, ThrowOnError>) => {
+    return (options?.client ?? client).get<DefineGasesResponses, DefineGasesErrors, ThrowOnError>({
+        url: '/v7/definitions/gases',
+        ...options
+    });
+};
+
+/**
+ * Sectors
+ *
+ * List sector names
+ */
+export const defineSectors = <ThrowOnError extends boolean = false>(options?: Options<DefineSectorsData, ThrowOnError>) => {
+    return (options?.client ?? client).get<DefineSectorsResponses, DefineSectorsErrors, ThrowOnError>({
+        url: '/v7/definitions/sectors',
+        ...options
+    });
+};
+
+/**
+ * Sector details
+ *
+ * List subsectors assigned to the specified sector name
+ */
+export const defineSectorDetails = <ThrowOnError extends boolean = false>(options: Options<DefineSectorDetailsData, ThrowOnError>) => {
+    return (options.client ?? client).get<DefineSectorDetailsResponses, DefineSectorDetailsErrors, ThrowOnError>({
+        url: '/v7/definitions/sectors/:sector',
+        ...options
+    });
+};
+
+/**
+ * Subsectors
+ *
+ * List subsector names
+ */
+export const defineSubsectors = <ThrowOnError extends boolean = false>(options?: Options<DefineSubsectorsData, ThrowOnError>) => {
+    return (options?.client ?? client).get<DefineSubsectorsResponses, DefineSubsectorsErrors, ThrowOnError>({
+        url: '/v7/definitions/subsectors',
+        ...options
+    });
+};
+
+/**
+ * Subsector details
+ *
+ * List subsectors assigned to the specified sector name
+ */
+export const defineSubsectorDetails = <ThrowOnError extends boolean = false>(options: Options<DefineSubsectorDetailsData, ThrowOnError>) => {
+    return (options.client ?? client).get<DefineSubsectorDetailsResponses, DefineSubsectorDetailsErrors, ThrowOnError>({
+        url: '/v7/definitions/subsectors/:subsector',
+        ...options
+    });
+};
+
+/**
+ * Owners Search
+ *
+ * Search Owners by name
+ */
+export const ownersSearch = <ThrowOnError extends boolean = false>(options?: Options<OwnersSearchData, ThrowOnError>) => {
+    return (options?.client ?? client).get<OwnersSearchResponses, OwnersSearchErrors, ThrowOnError>({
+        url: '/v7/owners',
+        ...options
+    });
+};
+
+/**
+ * Rank Countries By Emissions
+ *
+ * Rank countries by their emissions of a gas over a range of time.
+ * Monthly data is available for January 2015 through the current year.
+ * `start` and `end` support multiple formats. For best results, use
+ * year (e.g. "2024") or month (e.g. "2024-01") formats.
+ * If using the date format (e.g. "2024-01-01"), ensure that `start` is the first day of a month or year
+ * and that `end` is the last day of a month or year (e.g. "2024-05-01" through "2025-05-31").
+ */
+export const rankCountriesByEmissions = <ThrowOnError extends boolean = false>(options?: Options<RankCountriesByEmissionsData, ThrowOnError>) => {
+    return (options?.client ?? client).get<RankCountriesByEmissionsResponses, RankCountriesByEmissionsErrors, ThrowOnError>({
+        url: '/v7/rankings/countries',
+        ...options
+    });
+};
+
+/**
+ * Sources Ranked By Emissions
+ *
+ * Rank sources by their emissions for the given (or default) `year` and `gas`.
+ * Annual data is available for 2021 through the current year.
+ * Sources can be filtered by location, owners, sectors, and subsectors. The
+ * `sectors` parameter also accepts a special "all_no_forest" value, which will
+ * return sources from all sectors except `forestry-and-land-use`. Only one
+ * location parameter can be used at a time. If multiple location parameters
+ * are included, only one will be used according to this order of priority:
+ * 1.`gadmId` 2.`countryGroup` 3.`continent` 4.`cityId`.
+ */
+export const sourcesRanked = <ThrowOnError extends boolean = false>(options?: Options<SourcesRankedData, ThrowOnError>) => {
+    return (options?.client ?? client).get<SourcesRankedResponses, SourcesRankedErrors, ThrowOnError>({
+        url: '/v7/sources',
+        ...options
+    });
+};
+
+/**
+ * Source by ID
+ *
+ * Get details and emissions data for a specific source/asset.
+ * Monthly data is available for January 2021 through the current year.
+ */
+export const sourceById = <ThrowOnError extends boolean = false>(options: Options<SourceByIdData, ThrowOnError>) => {
+    return (options.client ?? client).get<SourceByIdResponses, SourceByIdErrors, ThrowOnError>({
+        url: '/v7/sources/:id',
+        ...options
+    });
+};
+
+/**
+ * Aggregate Emissions
+ *
+ * Get aggregated emissions filtered by the provided parameters. Includes both source and
+ * remainder emissions.
+ * Monthly data is available for January 2021 up through the current year.
+ * Emissions can be filtered by location, owners, sectors, and
+ * subsectors. The `sectors` parameter also accepts a special "all_no_forest" value,
+ * which will return sources from all sectors except `forestry-and-land-use`. This is
+ * useful for obtaining totals that match those shown on climatetrace.org/explore which
+ * by default excludes `forestry-and-land-use` emissions unless it's explicitly chosen.
+ * Only one location parameter can be used at a time.
+ * If multiple location parameters are included, only one will be used
+ * according to this order of priority: 1.`gadmId` 2.`countryGroup`
+ * 3.`continent` 4.`cityId`. Emissions are grouped by sector, subsector,
+ * and month or year as specified by `timeGranularity`.
+ */
+export const getAggregateEmissions = <ThrowOnError extends boolean = false>(options?: Options<GetAggregateEmissionsData, ThrowOnError>) => {
+    return (options?.client ?? client).get<GetAggregateEmissionsResponses, GetAggregateEmissionsErrors, ThrowOnError>({
+        url: '/v7/sources/emissions',
         ...options
     });
 };
