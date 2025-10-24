@@ -3,6 +3,8 @@
 import * as React from "react"
 import { LayoutWrapper } from "@/components/layout-wrapper"
 import { Button } from "@/components/ui/button"
+import { EmissionsComparisonResult } from "@/lib/types/emissions"
+import { ComparisonSummary } from "@/lib/types/upload"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Label } from "@/components/ui/label"
@@ -48,20 +50,18 @@ interface ReportedFacility {
   coordinates?: [number, number]
 }
 
-interface ComparisonResult {
-  facilityName: string
-  reportedEmissions: number
-  climateTraceEmissions: number
-  difference: number
-  percentageDiff: number
-  status: 'verified' | 'minor-discrepancy' | 'major-discrepancy' | 'not-found'
-  climateTraceId?: number
-}
-
 export default function ReportsPage() {
   const [activeTab, setActiveTab] = React.useState<'upload' | 'compare' | 'sample'>('upload')
+  const [isLoading, setIsLoading] = React.useState(false)
   const [uploadedData, setUploadedData] = React.useState<ReportedFacility[]>([])
-  const [comparisonResults, setComparisonResults] = React.useState<ComparisonResult[]>([])
+  const [comparisonResults, setComparisonResults] = React.useState<EmissionsComparisonResult[]>([])
+  const [comparisonSummary, setComparisonSummary] = React.useState<ComparisonSummary>({
+    totalFacilities: 0,
+    verified: 0,
+    minorDiscrepancy: 0,
+    majorDiscrepancy: 0,
+    notFound: 0
+  })
   const [isComparing, setIsComparing] = React.useState(false)
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null)
   const fileInputRef = React.useRef<HTMLInputElement>(null)
@@ -197,6 +197,54 @@ Acadia Energy Center,AEC-003,Eunice LA,power,5200000,2024,30.4893,-92.4154`
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     if (!file) return
+    
+    setIsLoading(true)
+    try {
+      // Create form data
+      const formData = new FormData()
+      formData.append('file', file)
+
+      // Upload and compare
+      const response = await fetch('/api/facility-research/compare', {
+        method: 'POST',
+        body: formData
+      })
+
+      if (!response.ok) {
+        const errorData = await response.json()
+        const errorMessage = errorData.message || 'Failed to process file'
+        
+        // If we have detailed validation errors, show them
+        if (errorData.details) {
+          const detailedError = errorData.details
+            .map((d: any) => `${d.path}: ${d.message}`)
+            .join('\n')
+          throw new Error(`${errorMessage}\n\nDetails:\n${detailedError}`)
+        }
+        
+        // If we have expected columns, show them
+        if (errorData.expectedColumns) {
+          const columnsMessage = `\n\nExpected CSV columns:\n${errorData.expectedColumns.join(', ')}`
+          throw new Error(`${errorMessage}${columnsMessage}`)
+        }
+
+        throw new Error(errorMessage)
+      }
+
+      const result = await response.json()
+      
+      // Update UI with results
+      setComparisonResults(result.results)
+      setComparisonSummary(result.summary)
+      
+      toast.success(`Successfully processed ${result.summary.totalFacilities} facilities`)
+      setActiveTab('compare')
+    } catch (error: any) {
+      console.error('Upload error:', error)
+      toast.error(error.message || 'Failed to upload file')
+    } finally {
+      setIsLoading(false)
+    }
 
     setSelectedFile(file)
 
@@ -275,7 +323,7 @@ Acadia Energy Center,AEC-003,Eunice LA,power,5200000,2024,30.4893,-92.4154`
       const response = await sourcesRanked({
         query: {
           limit: 500,
-          countries: ['USA'],
+          countryGroup: 'usa',
         }
       })
 
@@ -288,7 +336,7 @@ Acadia Energy Center,AEC-003,Eunice LA,power,5200000,2024,30.4893,-92.4154`
       const climateTraceData = Array.isArray(response.data) ? response.data : []
       
       // Match uploaded facilities with Climate TRACE data
-      const results: ComparisonResult[] = []
+      const results: EmissionsComparisonResult[] = []
 
       for (const facility of uploadedData) {
         // Try to find matching facility in Climate TRACE data
@@ -297,54 +345,139 @@ Acadia Energy Center,AEC-003,Eunice LA,power,5200000,2024,30.4893,-92.4154`
         let bestScore = 0
 
         for (const source of climateTraceData) {
+          let score = 0
           const sourceName = source.name?.toLowerCase() || ''
           const facilityNameLower = facility.facilityName.toLowerCase()
           
-          // Simple name matching (can be improved with fuzzy matching)
-          const nameWords = facilityNameLower.split(' ')
-          const matchingWords = nameWords.filter(word => 
-            word.length > 3 && sourceName.includes(word)
-          ).length
+          // Improved name matching
+          if (facilityNameLower && sourceName) {
+            // Exact match
+            if (facilityNameLower === sourceName) {
+              score += 100
+            }
+            // Substring match (either direction)
+            else if (facilityNameLower.includes(sourceName) || sourceName.includes(facilityNameLower)) {
+              score += 60
+            }
+            // Partial word matching
+            else {
+              const facilityWords = facilityNameLower.split(/[\s,.-]+/).filter(w => w.length > 2)
+              const sourceWords = sourceName.split(/[\s,.-]+/).filter(w => w.length > 2)
+              
+              let wordMatches = 0
+              for (const fWord of facilityWords) {
+                for (const sWord of sourceWords) {
+                  if (fWord === sWord) {
+                    wordMatches += 2
+                  } else if (fWord.includes(sWord) || sWord.includes(fWord)) {
+                    wordMatches += 1
+                  }
+                }
+              }
+              
+              if (wordMatches > 0) {
+                score += Math.min(wordMatches * 8, 50) // Cap at 50 points
+              }
+            }
+          }
           
-          const score = matchingWords / nameWords.length
+          // Sector match
+          if (facility.sector && source.sector) {
+            const sectorMap: { [key: string]: string[] } = {
+              'oil-and-gas': ['oil-and-gas', 'fossil-fuel-operations'],
+              'power': ['power', 'electricity-generation'],
+              'manufacturing': ['manufacturing', 'industrial', 'cement', 'steel'],
+              'waste': ['waste', 'waste-management'],
+              'transportation': ['transportation', 'transport']
+            }
+            
+            const facilitySector = facility.sector.toLowerCase()
+            const sourceSector = source.sector.toLowerCase()
+            
+            if (facilitySector === sourceSector) {
+              score += 40
+            } else if (sectorMap[facilitySector]?.includes(sourceSector)) {
+              score += 25
+            }
+          }
+          
+          // Country match
+          if (source.country) {
+            if (source.country.toLowerCase() === 'usa' || source.country.toLowerCase() === 'us') {
+              score += 30
+            }
+          }
 
-          if (score > bestScore && score > 0.3) {
+          if (score > bestScore) {
             bestScore = score
             bestMatch = source
           }
         }
 
-        if (bestMatch) {
+        if (bestMatch && bestScore > 15) { // Lowered threshold for better matching
           const climateTraceEmissions = bestMatch.emissionsQuantity || 0
           const difference = facility.reportedEmissions - climateTraceEmissions
           const percentageDiff = climateTraceEmissions > 0 
             ? (difference / climateTraceEmissions) * 100 
             : 0
 
-          let status: ComparisonResult['status'] = 'verified'
+          let status: EmissionsComparisonResult['discrepancy']['status'] = 'verified'
           if (Math.abs(percentageDiff) > 20) {
-            status = 'major-discrepancy'
+            status = 'major_discrepancy'
           } else if (Math.abs(percentageDiff) > 5) {
-            status = 'minor-discrepancy'
+            status = 'minor_discrepancy'
           }
 
           results.push({
-            facilityName: facility.facilityName,
-            reportedEmissions: facility.reportedEmissions,
-            climateTraceEmissions,
-            difference,
-            percentageDiff,
-            status,
-            climateTraceId: bestMatch.id
+            facility_id: facility.facilityId || '',
+            facility_name: facility.facilityName,
+            reported_emissions: {
+              co2e: facility.reportedEmissions,
+              breakdown: {
+                co2: facility.reportedEmissions, // Assuming all emissions are CO2 if not specified
+                ch4: 0,
+                n2o: 0
+              }
+            },
+            climate_trace_emissions: {
+              co2e: climateTraceEmissions
+            },
+            discrepancy: {
+              absolute: difference,
+              percentage: percentageDiff,
+              status
+            },
+            sector: bestMatch.sector || '',
+            period: {
+              start: facility.reportingPeriod,
+              end: facility.reportingPeriod
+            }
           })
         } else {
           results.push({
-            facilityName: facility.facilityName,
-            reportedEmissions: facility.reportedEmissions,
-            climateTraceEmissions: 0,
-            difference: facility.reportedEmissions,
-            percentageDiff: 0,
-            status: 'not-found'
+            facility_id: facility.facilityId || '',
+            facility_name: facility.facilityName,
+            reported_emissions: {
+              co2e: facility.reportedEmissions,
+              breakdown: {
+                co2: facility.reportedEmissions, // Assuming all emissions are CO2 if not specified
+                ch4: 0,
+                n2o: 0
+              }
+            },
+            climate_trace_emissions: {
+              co2e: 0
+            },
+            discrepancy: {
+              absolute: facility.reportedEmissions,
+              percentage: 0,
+              status: 'not_found'
+            },
+            sector: '',
+            period: {
+              start: facility.reportingPeriod,
+              end: facility.reportingPeriod
+            }
           })
         }
       }
@@ -359,37 +492,37 @@ Acadia Energy Center,AEC-003,Eunice LA,power,5200000,2024,30.4893,-92.4154`
     }
   }
 
-  const getStatusBadge = (status: ComparisonResult['status']) => {
+  const getStatusBadge = (status: EmissionsComparisonResult['discrepancy']['status']) => {
     switch (status) {
       case 'verified':
         return <Badge className="bg-green-500"><CheckCircle2 className="w-3 h-3 mr-1" />Verified</Badge>
-      case 'minor-discrepancy':
+      case 'minor_discrepancy':
         return <Badge className="bg-yellow-500"><AlertTriangle className="w-3 h-3 mr-1" />Minor Diff</Badge>
-      case 'major-discrepancy':
+      case 'major_discrepancy':
         return <Badge className="bg-red-500"><AlertTriangle className="w-3 h-3 mr-1" />Major Diff</Badge>
-      case 'not-found':
+      case 'not_found':
         return <Badge variant="outline">Not Found</Badge>
     }
   }
 
   // Prepare chart data
   const chartData = comparisonResults.map(r => ({
-    name: r.facilityName.substring(0, 20),
-    reported: Math.round(r.reportedEmissions / 1000), // Convert to K tons
-    climateTRACE: Math.round(r.climateTraceEmissions / 1000),
+    name: r.facility_name.substring(0, 20),
+    reported: Math.round(r.reported_emissions.co2e / 1000), // Convert to K tons
+    climateTRACE: Math.round(r.climate_trace_emissions.co2e / 1000),
   }))
 
   const scatterData = comparisonResults
-    .filter(r => r.status !== 'not-found')
+      .filter(r => r.discrepancy.status !== 'not_found')
     .map(r => ({
-      x: Math.round(r.climateTraceEmissions / 1000),
-      y: Math.round(r.reportedEmissions / 1000),
-      name: r.facilityName,
-      status: r.status
+      x: Math.round(r.climate_trace_emissions.co2e / 1000),
+      y: Math.round(r.reported_emissions.co2e / 1000),
+      name: r.facility_name,
+      status: r.discrepancy.status
     }))
 
   return (
-    <LayoutWrapper>
+    <LayoutWrapper activePage="reports" title="Reports">
       <div style={containerStyles}>
         <div className="p-4 md:p-8 pt-6">
           <div className="flex items-center justify-between">
@@ -551,7 +684,7 @@ Acadia Energy Center,AEC-003,Eunice LA,power,5200000,2024,30.4893,-92.4154`
                     </CardHeader>
                     <CardContent>
                       <div className="text-2xl font-bold">
-                        {comparisonResults.filter(r => r.status === 'verified').length}
+                        {comparisonResults.filter(r => r.discrepancy.status === 'verified').length}
                       </div>
                     </CardContent>
                   </Card>
@@ -561,7 +694,7 @@ Acadia Energy Center,AEC-003,Eunice LA,power,5200000,2024,30.4893,-92.4154`
                     </CardHeader>
                     <CardContent>
                       <div className="text-2xl font-bold">
-                        {comparisonResults.filter(r => r.status === 'minor-discrepancy').length}
+                        {comparisonResults.filter(r => r.discrepancy.status === 'minor_discrepancy').length}
                       </div>
                     </CardContent>
                   </Card>
@@ -571,7 +704,7 @@ Acadia Energy Center,AEC-003,Eunice LA,power,5200000,2024,30.4893,-92.4154`
                     </CardHeader>
                     <CardContent>
                       <div className="text-2xl font-bold">
-                        {comparisonResults.filter(r => r.status === 'major-discrepancy').length}
+                        {comparisonResults.filter(r => r.discrepancy.status === 'major_discrepancy').length}
                       </div>
                     </CardContent>
                   </Card>
@@ -587,28 +720,28 @@ Acadia Energy Center,AEC-003,Eunice LA,power,5200000,2024,30.4893,-92.4154`
                         <div key={idx} className="p-4 border rounded-lg space-y-2">
                           <div className="flex items-center justify-between">
                             <div>
-                              <p className="font-medium">{result.facilityName}</p>
+                              <p className="font-medium">{result.facility_name}</p>
                               <p className="text-sm text-muted-foreground">
-                                Reported: {(result.reportedEmissions / 1000).toFixed(0)}K tons • 
-                                Climate TRACE: {(result.climateTraceEmissions / 1000).toFixed(0)}K tons
+                                Reported: {(result.reported_emissions.co2e / 1000).toFixed(0)}K tons • 
+                                Climate TRACE: {(result.climate_trace_emissions.co2e / 1000).toFixed(0)}K tons
                               </p>
                             </div>
-                            {getStatusBadge(result.status)}
+                            {getStatusBadge(result.discrepancy.status)}
                           </div>
-                          {result.status !== 'not-found' && (
+                          {result.discrepancy.status !== 'not_found' && (
                             <div className="flex items-center gap-2 text-sm">
-                              {result.difference > 0 ? (
+                              {result.discrepancy.absolute > 0 ? (
                                 <>
                                   <TrendingUp className="w-4 h-4 text-red-500" />
                                   <span className="text-red-600">
-                                    +{(result.difference / 1000).toFixed(0)}K tons ({result.percentageDiff.toFixed(1)}% higher than Climate TRACE)
+                                    +{(result.discrepancy.absolute / 1000).toFixed(0)}K tons ({result.discrepancy.percentage.toFixed(1)}% higher than Climate TRACE)
                                   </span>
                                 </>
-                              ) : result.difference < 0 ? (
+                              ) : result.discrepancy.absolute < 0 ? (
                                 <>
                                   <TrendingDown className="w-4 h-4 text-green-500" />
                                   <span className="text-green-600">
-                                    {(result.difference / 1000).toFixed(0)}K tons ({Math.abs(result.percentageDiff).toFixed(1)}% lower than Climate TRACE)
+                                    {(result.discrepancy.absolute / 1000).toFixed(0)}K tons ({Math.abs(result.discrepancy.percentage).toFixed(1)}% lower than Climate TRACE)
                                   </span>
                                 </>
                               ) : (
@@ -715,7 +848,7 @@ Acadia Energy Center,AEC-003,Eunice LA,power,5200000,2024,30.4893,-92.4154`
                                 key={`cell-${index}`} 
                                 fill={
                                   entry.status === 'verified' ? '#10b981' :
-                                  entry.status === 'minor-discrepancy' ? '#f59e0b' :
+                                  entry.status === 'minor_discrepancy' ? '#f59e0b' :
                                   '#ef4444'
                                 }
                               />
