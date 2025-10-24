@@ -24,6 +24,7 @@ interface CopilotRightSidebarProps {
   onLayerToggle?: (actionId: string, visible: boolean) => void
   onClearAll?: () => void
   onPrefillPrompt?: (prompt: string) => void
+  onStatisticSectorFilterChange?: (actionId: string, sectors: string[]) => void
 }
 
 export function CopilotRightSidebar({
@@ -36,6 +37,7 @@ export function CopilotRightSidebar({
   onLayerToggle,
   onClearAll,
   onPrefillPrompt,
+  onStatisticSectorFilterChange,
 }: CopilotRightSidebarProps) {
   return (
     <div className="h-full flex flex-col min-h-0">
@@ -131,6 +133,9 @@ export function CopilotRightSidebar({
                       key={action.id}
                       action={action}
                       {...commonProps}
+                      onSectorFilterChange={(sectors) =>
+                        onStatisticSectorFilterChange?.(action.id, sectors)
+                      }
                     />
                   )
                 case "map_layer":
@@ -162,4 +167,3 @@ export function CopilotRightSidebar({
     </div>
   )
 }
-

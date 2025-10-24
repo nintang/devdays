@@ -9,9 +9,9 @@ import {
   LineChart,
   BarChart3,
   PieChart,
-  Layers,
   MessageSquareText,
   Building2,
+  Factory,
 } from "lucide-react"
 
 type GalleryItem = {
@@ -30,49 +30,49 @@ const ITEMS: GalleryItem[] = [
   {
     key: "question",
     title: "Ask a question",
-    description: "Freeform questions about climate and emissions data.",
+    description: "General climate questions or clarifications.",
     icon: <MessageSquareText className="h-4 w-4" />,
-    examplePrompt: "Explain Louisiana emissions trends in the last 10 years",
+    examplePrompt: "How are emissions regulated in Louisiana?",
   },
   {
-    key: "locations",
-    title: "Find locations",
-    description: "Discover top emitting assets in the focused region.",
+    key: "top-emitters",
+    title: "Top emitters",
+    description: "Rank facilities by emissions in the selected state.",
     icon: <MapPin className="h-4 w-4" />,
     examplePrompt: "Show top 10 emitting facilities in Louisiana",
   },
   {
     key: "statistics",
     title: "Get statistics",
-    description: "Key metrics and sector breakdowns for a region.",
+    description: "Total emissions, sector mix, and map markers.",
     icon: <BarChart3 className="h-4 w-4" />,
-    examplePrompt: "Emissions statistics and sector breakdown for Louisiana",
+    examplePrompt: "Give me emissions stats for Louisiana this year",
   },
   {
-    key: "time-series",
-    title: "Time series",
-    description: "View emissions over time as a line or area chart.",
-    icon: <LineChart className="h-4 w-4" />,
-    examplePrompt: "Emissions over time for power sector in Louisiana",
+    key: "asset-type",
+    title: "Find asset type",
+    description: "Filter facilities by asset type within a region.",
+    icon: <Factory className="h-4 w-4" />,
+    examplePrompt: "List refineries operating in Louisiana",
   },
   {
     key: "compare",
     title: "Compare regions",
-    description: "Compare emissions between regions or sectors.",
+    description: "Contrast emissions across states or sectors.",
     icon: <PieChart className="h-4 w-4" />,
     examplePrompt: "Compare emissions between Louisiana and Texas",
   },
   {
-    key: "map-layer",
-    title: "Map layer",
-    description: "Toggle heatmaps or overlays to visualize patterns.",
-    icon: <Layers className="h-4 w-4" />,
-    examplePrompt: "Show heatmap of emissions across Louisiana",
+    key: "time-series",
+    title: "Trend over time",
+    description: "Plot recent emissions totals for a sector.",
+    icon: <LineChart className="h-4 w-4" />,
+    examplePrompt: "Emissions over time for power sector in Louisiana",
   },
   {
     key: "facility-research",
     title: "Facility research",
-    description: "Research a specific facility with sources and summary.",
+    description: "Summaries, sources, and facts for a facility.",
     icon: <Building2 className="h-4 w-4" />,
     examplePrompt: "Research Exxon Baton Rouge Refinery",
   },
@@ -101,5 +101,3 @@ export function ActionGallery({ onSelectPrompt }: ActionGalleryProps) {
 }
 
 export default ActionGallery
-
-

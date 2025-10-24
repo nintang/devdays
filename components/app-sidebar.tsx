@@ -7,6 +7,7 @@ import {
   IconDatabase,
   IconFileAi,
   IconFileDescription,
+  IconFileUpload,
   IconFileWord,
   IconHelp,
   IconInnerShadowTop,
@@ -28,6 +29,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
+import { useAuth } from "@/lib/contexts/auth-context"
 
 const data = {
   user: {
@@ -35,66 +37,6 @@ const data = {
     email: "m@example.com",
     avatar: "/avatars/shadcn.jpg",
   },
-  navMain: [
-    {
-      title: "Dashboard",
-      url: "/dashboard",
-      icon: IconDashboard,
-    },
-    {
-      title: "Copilot",
-      url: "/copilot",
-      icon: IconFileAi,
-    },
-  ],
-  navClouds: [
-    {
-      title: "Capture",
-      icon: IconCamera,
-      isActive: true,
-      url: "#",
-      items: [
-        {
-          title: "Active Proposals",
-          url: "#",
-        },
-        {
-          title: "Archived",
-          url: "#",
-        },
-      ],
-    },
-    {
-      title: "Proposal",
-      icon: IconFileDescription,
-      url: "#",
-      items: [
-        {
-          title: "Active Proposals",
-          url: "#",
-        },
-        {
-          title: "Archived",
-          url: "#",
-        },
-      ],
-    },
-    {
-      title: "Prompts",
-      icon: IconFileAi,
-      url: "#",
-      items: [
-        {
-          title: "Active Proposals",
-          url: "#",
-        },
-        {
-          title: "Archived",
-          url: "#",
-        },
-      ],
-    },
-  ],
   navSecondary: [
     {
       title: "Settings",
@@ -136,6 +78,85 @@ interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
 }
 
 export function AppSidebar({ activePage, ...props }: AppSidebarProps) {
+  const { user } = useAuth()
+
+  // Define navigation items based on user role
+  const getNavMain = () => {
+    if (!user) return []
+
+    if (user.role === 'company') {
+      return [
+        {
+          title: "Dashboard",
+          url: "/compliance",
+          icon: IconDashboard,
+        },
+        {
+          title: "Compliance",
+          url: "/compliance",
+          icon: IconReport,
+        },
+        {
+          title: "Reporting",
+          url: "/reporting",
+          icon: IconFileUpload,
+        },
+        {
+          title: "Copilot",
+          url: "/copilot",
+          icon: IconFileAi,
+        },
+        {
+          title: "Capture",
+          icon: IconCamera,
+          isActive: true,
+          url: "#",
+          items: [
+            {
+              title: "Active Proposals",
+              url: "#",
+            },
+            {
+              title: "Archived",
+              url: "#",
+            },
+          ],
+        },
+        {
+          title: "Proposal",
+          icon: IconFileDescription,
+          url: "#",
+          items: [
+            {
+              title: "Active Proposals",
+              url: "#",
+            },
+            {
+              title: "Archived",
+              url: "#",
+            },
+          ],
+        },
+      ]
+    } else {
+      // Public/Regulator navigation
+      return [
+        {
+          title: "Dashboard",
+          url: "/dashboard",
+          icon: IconDashboard,
+        },
+        {
+          title: "Copilot",
+          url: "/copilot",
+          icon: IconFileAi,
+        },
+      ]
+    }
+  }
+
+  const navMain = getNavMain()
+
   return (
     <Sidebar collapsible="icon" {...props}>
       <SidebarHeader>
@@ -154,7 +175,7 @@ export function AppSidebar({ activePage, ...props }: AppSidebarProps) {
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        <NavMain items={data.navMain} activePage={activePage} />
+        <NavMain items={navMain} activePage={activePage} />
         <NavDocuments items={data.documents} />
         <NavSecondary items={data.navSecondary} className="mt-auto" />
       </SidebarContent>

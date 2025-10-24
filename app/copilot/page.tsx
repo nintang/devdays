@@ -101,10 +101,13 @@ export default function Page() {
   // Store the current question action ID for answer capture
   const currentQuestionIdRef = React.useRef<string | null>(null)
 
+  // Determine which backend to use (LangChain or Vercel AI SDK)
+  const useLangChain = process.env.NEXT_PUBLIC_USE_LANGCHAIN === 'true'
+  
   // AI Chat integration
-  const { messages, sendMessage, status, stop } = useChat({
+  const { messages, sendMessage, status, stop, setMessages } = useChat({
     transport: new DefaultChatTransport({
-      api: '/api/copilot',
+      api: useLangChain ? '/api/langchain-copilot' : '/api/copilot',
       body: {
         selectedState: selectedStateName,
       },
@@ -134,22 +137,36 @@ export default function Page() {
       })
       
       // If no tool calls were made, check if this is an answer-only response
-      if (toolParts.length === 0 && currentQuestionIdRef.current) {
-        const textParts = message.parts.filter((p: any) => p.type === 'text')
-        if (textParts.length > 0) {
-          const answerText = textParts.map((p: any) => p.text).join('')
-          setActions(prev => prev.map(action => {
-            if (action.id === currentQuestionIdRef.current && action.type === 'question' && action.status === 'in_progress') {
+      const textParts = message.parts.filter((p: any) => p.type === 'text')
+
+      if (toolParts.length > 0) {
+        const hasTextParts = textParts.length > 0
+        if (hasTextParts) {
+          setMessages(prev => prev.map(m => {
+            if (m.id === message.id) {
               return {
-                ...action,
-                status: 'completed',
-                answer: answerText,
-              } as QuestionAction
+                ...m,
+                parts: m.parts.filter((part: any) => part.type !== 'text'),
+              }
             }
-            return action
+            return m
           }))
-          currentQuestionIdRef.current = null
         }
+      }
+
+      if (toolParts.length === 0 && currentQuestionIdRef.current) {
+        const answerText = textParts.map((p: any) => p.text).join('').trim()
+        setActions(prev => prev.map(action => {
+          if (action.id === currentQuestionIdRef.current && action.type === 'question' && action.status === 'in_progress') {
+            return {
+              ...action,
+              status: 'completed',
+              answer: answerText || 'No structured data returned.',
+            } as QuestionAction
+          }
+          return action
+        }))
+        currentQuestionIdRef.current = null
       }
     },
     onError: (error: Error) => {
@@ -272,12 +289,12 @@ export default function Page() {
             metrics: [
               {
                 label: 'Total Emissions',
-                value: result.totalEmissions?.toLocaleString() || 'N/A',
+                value: typeof result.totalEmissions === 'number' ? result.totalEmissions : 0,
                 unit: 'tons CO2e',
               },
               {
                 label: 'Asset Count',
-                value: result.assetCount || 0,
+                value: typeof result.assetCount === 'number' ? result.assetCount : 0,
               },
               ...(result.year ? [{
                 label: 'Year',
@@ -573,6 +590,32 @@ export default function Page() {
       return lngLat.lng === location.coordinates[0] && lngLat.lat === location.coordinates[1]
     })
     marker?.togglePopup()
+  }
+
+  const handleStatisticSectorFilterChange = (actionId: string, sectors: string[]) => {
+    const action = actions.find(a => a.id === actionId && a.type === 'statistic') as StatisticAction | undefined
+    if (!action) return
+
+    const allLocations = action.locations || []
+    const sectorColors = action.sectorColors || {}
+    const filteredLocations =
+      sectors.length === 0
+        ? []
+        : allLocations
+            .filter(loc => {
+              if (!loc.sector) return true
+              return sectors.includes(loc.sector)
+            })
+            .map(loc => ({
+              ...loc,
+              color: sectorColors[loc.sector ?? ""] || loc.color || '#ef4444',
+            }))
+
+    addMapMarkers(filteredLocations)
+
+    if (filteredLocations.length > 0) {
+      focusMapOnLocations(filteredLocations)
+    }
   }
 
   const handleActionClick = (actionId: string) => {
@@ -934,6 +977,11 @@ export default function Page() {
       title="Copilot"
       headerActions={
         <>
+          {useLangChain && (
+            <div className="px-2 py-1 text-xs font-medium bg-purple-100 dark:bg-purple-900 text-purple-700 dark:text-purple-300 rounded-md">
+              🔗 LangChain
+            </div>
+          )}
           <Select onValueChange={handleStateSelect} defaultValue="Louisiana">
             <SelectTrigger className="w-[180px]">
               <SelectValue placeholder="Focus on a state" />
@@ -1067,6 +1115,7 @@ export default function Page() {
                 onActionClick={handleActionClick}
                 onActionDelete={handleActionDelete}
                 onLocationClick={handleLocationClick}
+                onStatisticSectorFilterChange={handleStatisticSectorFilterChange}
                 onClearAll={handleClearAll}
                 onPrefillPrompt={(p) => setInput(p)}
               />

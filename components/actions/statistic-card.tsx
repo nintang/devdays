@@ -5,8 +5,9 @@ import { ActionCardWrapper } from "./action-card-wrapper"
 import { TrendingUp, TrendingDown, Minus, ChevronDown, ChevronUp } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
-import { useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { Checkbox } from "@/components/ui/checkbox"
 
 interface StatisticCardProps {
   action: StatisticAction
@@ -14,6 +15,7 @@ interface StatisticCardProps {
   onDelete?: () => void
   onRetry?: () => void
   onClick?: () => void
+  onSectorFilterChange?: (selectedSectors: string[]) => void
 }
 
 function formatLargeNumber(value: number): string {
@@ -40,8 +42,31 @@ export function StatisticCard({
   onDelete,
   onRetry,
   onClick,
+  onSectorFilterChange,
 }: StatisticCardProps) {
   const [isOpen, setIsOpen] = useState(false)
+  const sectorKeys = useMemo(
+    () => (action.breakdown || []).map((item) => item.Sector).filter(Boolean),
+    [action.breakdown]
+  )
+  const [selectedSectors, setSelectedSectors] = useState<string[]>(sectorKeys)
+
+  useEffect(() => {
+    setSelectedSectors(sectorKeys)
+  }, [action.id, sectorKeys.join("|")])
+
+  useEffect(() => {
+    onSectorFilterChange?.(selectedSectors)
+  }, [selectedSectors, onSectorFilterChange])
+
+  const toggleSector = (sector: string) => {
+    setSelectedSectors((prev) => {
+      if (prev.includes(sector)) {
+        return prev.filter((s) => s !== sector)
+      }
+      return [...prev, sector]
+    })
+  }
 
   const formatEmissions = (value: number): string => {
     const absValue = Math.abs(value)
@@ -167,10 +192,14 @@ export function StatisticCard({
             <CollapsibleContent className="space-y-2 mt-2">
               {action.breakdown?.map((item, index) => {
                 const sectorColor = action.sectorColors?.[item.Sector] || '#3b82f6'
+                const isSelected = selectedSectors.includes(item.Sector)
                 return (
                   <div
                     key={index}
-                    className="flex items-center justify-between p-3 rounded-lg border bg-card/50"
+                    className={cn(
+                      "flex items-center gap-4 p-3 rounded-lg border bg-card/50 transition-colors",
+                      !isSelected && "opacity-60"
+                    )}
                   >
                     <div className="flex items-center gap-2 flex-1">
                       <div 
@@ -181,7 +210,7 @@ export function StatisticCard({
                         {item.Sector.replace(/-/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}
                       </p>
                     </div>
-                    <div className="text-right ml-2">
+                    <div className="text-right">
                       <p className="text-sm font-semibold">
                         {formatEmissions(item.Emissions)}
                       </p>
@@ -189,6 +218,11 @@ export function StatisticCard({
                         tons CO2e
                       </p>
                     </div>
+                    <Checkbox
+                      checked={isSelected}
+                      onCheckedChange={() => toggleSector(item.Sector)}
+                      className="h-4 w-4 ml-1"
+                    />
                   </div>
                 )
               })}
@@ -228,4 +262,3 @@ export function StatisticCard({
     </ActionCardWrapper>
   )
 }
-

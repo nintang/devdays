@@ -3,7 +3,6 @@ import { IconTrendingUp } from "@tabler/icons-react"
 import { Badge } from "@/components/ui/badge"
 import {
   Card,
-  CardAction,
   CardDescription,
   CardFooter,
   CardHeader,
@@ -50,12 +49,12 @@ export function SectionCards({
           <CardTitle className="text-2xl font-semibold tabular-nums @[250px]/card:text-3xl">
             {formatEmissions(totalEmissions)} tons
           </CardTitle>
-          <CardAction>
+          <div>
             <Badge variant="outline">
               <IconTrendingUp />
               Annual
             </Badge>
-          </CardAction>
+          </div>
         </CardHeader>
         <CardFooter className="flex-col items-start gap-1.5 text-sm">
           <div className="line-clamp-1 flex gap-2 font-medium">
@@ -73,12 +72,12 @@ export function SectionCards({
           <CardTitle className="text-2xl font-semibold tabular-nums @[250px]/card:text-3xl">
             {formatNumber(facilityCount)}
           </CardTitle>
-          <CardAction>
+          <div>
             <Badge variant="outline">
               <IconTrendingUp />
               Facilities
             </Badge>
-          </CardAction>
+          </div>
         </CardHeader>
         <CardFooter className="flex-col items-start gap-1.5 text-sm">
           <div className="line-clamp-1 flex gap-2 font-medium">
@@ -96,12 +95,12 @@ export function SectionCards({
           <CardTitle className="text-2xl font-semibold tabular-nums @[250px]/card:text-3xl truncate">
             {topSector ? topSector.name : "N/A"}
           </CardTitle>
-          <CardAction>
+          <div>
             <Badge variant="outline">
               <IconTrendingUp />
               {topSector ? formatEmissions(topSector.emissions) : "0"}
             </Badge>
-          </CardAction>
+          </div>
         </CardHeader>
         <CardFooter className="flex-col items-start gap-1.5 text-sm">
           <div className="line-clamp-1 flex gap-2 font-medium">
@@ -119,11 +118,11 @@ export function SectionCards({
           <CardTitle className="text-2xl font-semibold tabular-nums @[250px]/card:text-3xl">
             {formatEmissions(ccusOpportunity)} tons
           </CardTitle>
-          <CardAction>
+          <div>
             <Badge variant="outline">
               ~45% capturable
             </Badge>
-          </CardAction>
+          </div>
         </CardHeader>
         <CardFooter className="flex-col items-start gap-1.5 text-sm">
           <div className="line-clamp-1 flex gap-2 font-medium">
