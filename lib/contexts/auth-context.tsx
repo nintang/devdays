@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState } from 'react'
 
-export type UserRole = 'public' | 'company' | null
+export type UserRole = 'public' | 'company' | 'regulator' | null
 
 interface User {
   email: string
@@ -12,7 +12,7 @@ interface User {
 interface AuthContextType {
   user: User | null
   isAuthenticated: boolean
-  login: (email: string, password: string, userType: 'public' | 'company') => Promise<boolean>
+  login: (email: string, password: string, userType: 'public' | 'company' | 'regulator') => Promise<boolean>
   logout: () => void
   isLoading: boolean
 }
@@ -37,7 +37,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setIsLoading(false)
   }, [])
 
-  const login = async (email: string, password: string, userType: 'public' | 'company'): Promise<boolean> => {
+  const login = async (email: string, password: string, userType: 'public' | 'company' | 'regulator'): Promise<boolean> => {
     setIsLoading(true)
     
     try {

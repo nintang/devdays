@@ -6,7 +6,7 @@ import { useEffect, ReactNode } from "react"
 
 interface AuthGuardProps {
   children: ReactNode
-  requiredRole?: 'public' | 'company'
+  requiredRole?: 'public' | 'company' | 'regulator'
   redirectTo?: string
 }
 
@@ -29,6 +29,8 @@ export function AuthGuard({
         // Redirect to appropriate dashboard based on user role
         if (user?.role === 'company') {
           router.push('/compliance')
+        } else if (user?.role === 'regulator') {
+          router.push('/regulator/dashboard')
         } else {
           router.push('/dashboard')
         }

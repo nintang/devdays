@@ -27,7 +27,7 @@ interface SignInPageProps {
   description?: React.ReactNode;
   heroImageSrc?: string;
   testimonials?: Testimonial[];
-  onSignIn?: (event: React.FormEvent<HTMLFormElement>, userType: 'public' | 'company') => void;
+  onSignIn?: (event: React.FormEvent<HTMLFormElement>, userType: 'public' | 'company' | 'regulator') => void;
   onGoogleSignIn?: () => void;
   onResetPassword?: () => void;
   onCreateAccount?: () => void;
@@ -65,7 +65,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({
   onCreateAccount,
 }) => {
   const [showPassword, setShowPassword] = useState(false);
-  const [userType, setUserType] = useState<'public' | 'company'>('public');
+  const [userType, setUserType] = useState<'public' | 'company' | 'regulator'>('public');
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -106,10 +106,11 @@ export const SignInPage: React.FC<SignInPageProps> = ({
                 <GlassInputWrapper>
                   <select 
                     value={userType} 
-                    onChange={(e) => setUserType(e.target.value as 'public' | 'company')}
+                    onChange={(e) => setUserType(e.target.value as 'public' | 'company' | 'regulator')}
                     className="w-full bg-transparent text-sm p-4 rounded-2xl focus:outline-none"
                   >
-                    <option value="public">Public/Regulator Access</option>
+                    <option value="public">Public Access</option>
+                    <option value="regulator">Regulator Access</option>
                     <option value="company">Company Access</option>
                   </select>
                 </GlassInputWrapper>

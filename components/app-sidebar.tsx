@@ -2,13 +2,13 @@
 
 import * as React from "react"
 import {
+  IconCalendar,
   IconCamera,
   IconDashboard,
   IconDatabase,
   IconFileAi,
   IconFileDescription,
   IconFileUpload,
-  IconFileWord,
   IconHelp,
   IconInnerShadowTop,
   IconReport,
@@ -16,7 +16,6 @@ import {
   IconSettings,
 } from "@tabler/icons-react"
 
-import { NavDocuments } from "@/components/nav-documents"
 import { NavMain } from "@/components/nav-main"
 import { NavSecondary } from "@/components/nav-secondary"
 import { NavUser } from "@/components/nav-user"
@@ -52,23 +51,6 @@ const data = {
       title: "Search",
       url: "#",
       icon: IconSearch,
-    },
-  ],
-  documents: [
-    {
-      name: "Data Library",
-      url: "#",
-      icon: IconDatabase,
-    },
-    {
-      name: "Reports",
-      url: "#",
-      icon: IconReport,
-    },
-    {
-      name: "Word Assistant",
-      url: "#",
-      icon: IconFileWord,
     },
   ],
 }
@@ -107,8 +89,36 @@ export function AppSidebar({ activePage, ...props }: AppSidebarProps) {
           icon: IconFileAi,
         },
       ]
+    } else if (user.role === 'regulator') {
+      return [
+        {
+          title: "Dashboard",
+          url: "/regulator-dashboard",
+          icon: IconDashboard,
+        },
+        {
+          title: "Facilities",
+          url: "/facilities",
+          icon: IconDatabase,
+        },
+        {
+          title: "Reports",
+          url: "/reports",
+          icon: IconReport,
+        },
+        {
+          title: "Calendar",
+          url: "/calendar",
+          icon: IconCalendar,
+        },
+        {
+          title: "Analytics",
+          url: "/analytics",
+          icon: IconFileDescription,
+        },
+      ]
     } else {
-      // Public/Regulator navigation
+      // Public navigation
       return [
         {
           title: "Dashboard",
@@ -145,7 +155,6 @@ export function AppSidebar({ activePage, ...props }: AppSidebarProps) {
       </SidebarHeader>
       <SidebarContent>
         <NavMain items={navMain} activePage={activePage} />
-        <NavDocuments items={data.documents} />
         <NavSecondary items={data.navSecondary} className="mt-auto" />
       </SidebarContent>
       <SidebarFooter>

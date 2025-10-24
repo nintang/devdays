@@ -1,4 +1,4 @@
-export type UserRole = 'public' | 'company'
+export type UserRole = 'public' | 'company' | 'regulator'
 
 interface User {
   email: string
@@ -7,9 +7,11 @@ interface User {
 
 // Hardcoded credentials for testing
 const CREDENTIALS = {
-  // Public/Regulator access
-  'regulator@test.com': { password: 'password123', role: 'public' as UserRole },
+  // Public access
   'public@test.com': { password: 'password123', role: 'public' as UserRole },
+  
+  // Regulator access
+  'regulator@test.com': { password: 'password123', role: 'regulator' as UserRole },
   
   // Company access
   'company@test.com': { password: 'password123', role: 'company' as UserRole },
@@ -18,7 +20,7 @@ const CREDENTIALS = {
 export function validateCredentials(
   email: string, 
   password: string, 
-  userType: 'public' | 'company'
+  userType: 'public' | 'company' | 'regulator'
 ): User | null {
   const credential = CREDENTIALS[email as keyof typeof CREDENTIALS]
   

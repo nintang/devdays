@@ -15,13 +15,15 @@ export default function LoginPage() {
     if (!isLoading && isAuthenticated && user) {
       if (user.role === 'company') {
         router.push('/compliance')
+      } else if (user.role === 'regulator') {
+        router.push('/regulator-dashboard')
       } else {
         router.push('/dashboard')
       }
     }
   }, [isAuthenticated, user, isLoading, router])
 
-  const handleSignIn = async (e: React.FormEvent<HTMLFormElement>, userType: 'public' | 'company') => {
+  const handleSignIn = async (e: React.FormEvent<HTMLFormElement>, userType: 'public' | 'company' | 'regulator') => {
     e.preventDefault()
     
     const formData = new FormData(e.currentTarget)
