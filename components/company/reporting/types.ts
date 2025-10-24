@@ -12,3 +12,25 @@ export interface ValidationResult {
   errors: string[]
   warnings: string[]
 }
+
+export interface ReportingDraft {
+  id: string
+  fileName: string
+  uploadDate: string
+  lastModified: string
+  csvData: CSVData
+  fieldMapping: FieldMapping
+  selectedAgencies: ('epa' | 'cdp' | 'ldeq')[]
+  currentStep: number
+  validationResult?: ValidationResult
+}
+
+export interface AgencyProgress {
+  agency: 'epa' | 'cdp' | 'ldeq'
+  totalFields: number
+  mappedFields: number
+  requiredFields: number
+  mappedRequiredFields: number
+  missingRequiredFields: string[]
+  completionPercentage: number
+}

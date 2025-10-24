@@ -16,18 +16,19 @@ import {
   StepperNav, 
   StepperContent 
 } from "@/components/ui/stepper"
-import { CSVData, FieldMapping, ValidationResult } from "./types"
+import { CSVData, FieldMapping, ValidationResult, ReportingDraft } from "./types"
 import { FileUploader } from "./FileUploader"
 import { SchemaMapper } from "./SchemaMapper"
 import { ValidationPanel } from "./ValidationPanel"
 import { SubmissionTabs } from "./SubmissionTabs"
-import { UploadHistory } from "./UploadHistory"
+import { DraftManager } from "./DraftManager"
 
 export function ReportingWorkflow() {
   const [currentStep, setCurrentStep] = useState(1)
   const [csvData, setCsvData] = useState<CSVData | null>(null)
   const [fieldMapping, setFieldMapping] = useState<FieldMapping>({})
   const [validationResult, setValidationResult] = useState<ValidationResult | null>(null)
+  const [drafts, setDrafts] = useState<ReportingDraft[]>([])
 
   const steps = [
     { id: 1, title: "Instructions", description: "Learn about the upload process" },
@@ -35,7 +36,7 @@ export function ReportingWorkflow() {
     { id: 3, title: "Field Mapping", description: "Map CSV columns to schema fields" },
     { id: 4, title: "Validation", description: "Validate your data" },
     { id: 5, title: "Submission Preview", description: "Preview submissions for each agency" },
-    { id: 6, title: "Submission History", description: "View past uploads" }
+    { id: 6, title: "Draft Manager", description: "Manage saved drafts" }
   ]
 
   const handleFileUpload = (data: CSVData) => {
@@ -57,6 +58,22 @@ export function ReportingWorkflow() {
 
   const handleSubmissionComplete = () => {
     setCurrentStep(5)
+  }
+
+  const handleLoadDraft = (draft: ReportingDraft) => {
+    setCsvData(draft.csvData)
+    setFieldMapping(draft.fieldMapping)
+    setValidationResult(draft.validationResult)
+    setCurrentStep(draft.currentStep)
+  }
+
+  const handleDeleteDraft = (draftId: string) => {
+    setDrafts(drafts.filter(draft => draft.id !== draftId))
+  }
+
+  const handleExportDraft = (draft: ReportingDraft) => {
+    // Export draft functionality
+    console.log('Exporting draft:', draft.fileName)
   }
 
   return (
@@ -112,6 +129,19 @@ export function ReportingWorkflow() {
                 <StepperDescription>Preview submissions</StepperDescription>
               </div>
             </StepperTrigger>
+            <StepperSeparator className="group-data-[state=completed]/step:bg-green-500" />
+          </StepperItem>
+          
+          <StepperItem step={5} completed={currentStep > 5}>
+            <StepperTrigger>
+              <StepperIndicator className="data-[state=completed]:bg-green-500 data-[state=completed]:text-white data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=inactive]:text-gray-500">
+                {currentStep > 5 ? "✓" : "5"}
+              </StepperIndicator>
+              <div className="text-left">
+                <StepperTitle>Draft Manager</StepperTitle>
+                <StepperDescription>Manage saved drafts</StepperDescription>
+              </div>
+            </StepperTrigger>
           </StepperItem>
         </StepperNav>
 
@@ -147,6 +177,15 @@ export function ReportingWorkflow() {
             />
           )}
         </StepperContent>
+
+        <StepperContent value={5}>
+          <DraftManager
+            drafts={drafts}
+            onLoadDraft={handleLoadDraft}
+            onDeleteDraft={handleDeleteDraft}
+            onExportDraft={handleExportDraft}
+          />
+        </StepperContent>
       </Stepper>
 
       {/* Action Buttons */}
@@ -165,7 +204,7 @@ export function ReportingWorkflow() {
           className="flex items-center gap-2"
         >
           <FileText className="h-4 w-4" />
-          Upload History
+          Draft Manager
         </Button>
       </div>
 
@@ -216,10 +255,6 @@ export function ReportingWorkflow() {
         </Card>
       )}
 
-      {/* Upload History */}
-      {currentStep === 5 && (
-        <UploadHistory />
-      )}
     </div>
   )
 }

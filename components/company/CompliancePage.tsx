@@ -1,4 +1,3 @@
-import { CopilotDrawer } from "./CopilotDrawer"
 import { ComplianceTimeline } from "./ComplianceTimeline"
 import { CO2EmissionsChart } from "./CO2EmissionsChart"
 import { ComplianceStats } from "./ComplianceStats"
@@ -11,8 +10,6 @@ export function CompliancePage() {
       <CO2EmissionsChart />
 
       <ComplianceTimeline />
-
-      <CopilotDrawer />
     </div>
   )
 }

@@ -242,3 +242,5 @@ export function FileUploader({ onUpload }: FileUploaderProps) {
     </div>
   )
 }
+
+export { FileUploader }

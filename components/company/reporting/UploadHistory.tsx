@@ -18,11 +18,19 @@ import {
   AlertCircle, 
   Clock,
   XCircle,
-  Search
+  Search,
+  ExternalLink
 } from "lucide-react"
 import { mockUploadHistory } from "@/lib/mockData/unifiedSchema"
+import { ReportingDraft } from "./types"
+import { useRouter } from "next/navigation"
 
-export function UploadHistory() {
+interface UploadHistoryProps {
+  onLoadDraft?: (draft: ReportingDraft) => void
+}
+
+export function UploadHistory({ onLoadDraft }: UploadHistoryProps) {
+  const router = useRouter()
   const [uploads] = useState(mockUploadHistory)
   const [filterStatus, setFilterStatus] = useState<string>('all')
   const [filterAgency, setFilterAgency] = useState<string>('all')
@@ -91,8 +99,12 @@ export function UploadHistory() {
 
   const stats = getStats()
 
+  const handleViewFullHistory = () => {
+    router.push('/reporting/history')
+  }
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 px-4 lg:px-6">
       {/* Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <Card>
@@ -139,10 +151,22 @@ export function UploadHistory() {
       {/* Upload History Table */}
       <Card>
         <CardHeader>
-          <CardTitle>Upload History</CardTitle>
-          <CardDescription>
-            View and manage your past data uploads and submissions
-          </CardDescription>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle>Upload History</CardTitle>
+              <CardDescription>
+                View and manage your past data uploads and submissions
+              </CardDescription>
+            </div>
+            <Button
+              variant="outline"
+              onClick={handleViewFullHistory}
+              className="flex items-center gap-2"
+            >
+              <ExternalLink className="h-4 w-4" />
+              View Full History
+            </Button>
+          </div>
         </CardHeader>
         <CardContent>
           {/* Filters */}

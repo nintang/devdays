@@ -87,11 +87,6 @@ export function AppSidebar({ activePage, ...props }: AppSidebarProps) {
     if (user.role === 'company') {
       return [
         {
-          title: "Dashboard",
-          url: "/compliance",
-          icon: IconDashboard,
-        },
-        {
           title: "Compliance",
           url: "/compliance",
           icon: IconReport,
@@ -102,40 +97,14 @@ export function AppSidebar({ activePage, ...props }: AppSidebarProps) {
           icon: IconFileUpload,
         },
         {
+          title: "History",
+          url: "/reporting/history",
+          icon: IconDatabase,
+        },
+        {
           title: "Copilot",
           url: "/copilot",
           icon: IconFileAi,
-        },
-        {
-          title: "Capture",
-          icon: IconCamera,
-          isActive: true,
-          url: "#",
-          items: [
-            {
-              title: "Active Proposals",
-              url: "#",
-            },
-            {
-              title: "Archived",
-              url: "#",
-            },
-          ],
-        },
-        {
-          title: "Proposal",
-          icon: IconFileDescription,
-          url: "#",
-          items: [
-            {
-              title: "Active Proposals",
-              url: "#",
-            },
-            {
-              title: "Archived",
-              url: "#",
-            },
-          ],
         },
       ]
     } else {
