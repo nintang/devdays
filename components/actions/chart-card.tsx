@@ -44,6 +44,14 @@ export function ChartCard({
   } satisfies ChartConfig
 
   const renderChart = () => {
+    console.log('ChartCard rendering:', {
+      title: action.title,
+      chartType: action.chartType,
+      dataLength: action.data?.length,
+      data: action.data,
+      firstDataPoint: action.data?.[0]
+    })
+
     if (!action.data || action.data.length === 0) {
       return (
         <div className="flex items-center justify-center h-[200px] text-sm text-muted-foreground">

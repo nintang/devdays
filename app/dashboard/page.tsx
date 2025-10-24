@@ -125,7 +125,7 @@ export default function Page() {
         ...(selectedSector && { sectors: [selectedSector] }),
       }
     })
-      .then((response) => {
+      .then(async (response) => {
         console.log("Sources API response:", response)
         console.log("Response error?", response.error)
         console.log("Response data?", !!response.data)

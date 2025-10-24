@@ -341,13 +341,22 @@ Be concise but informative. Focus on actionable insights.`,
                       
                       if (detailsData?.centroid) {
                         const centroid = detailsData.centroid
-                        return {
-                          id: source.id!,
-                          name: source.name || "Unknown",
-                          coordinates: [centroid.longitude || 0, centroid.latitude || 0],
-                          emissions: source.emissionsQuantity || 0,
-                          sector: source.sector || "unknown",
-                          properties: source
+                        const lon = centroid.longitude
+                        const lat = centroid.latitude
+                        
+                        // Validate coordinates - reject if they're null, undefined, or [0,0] (middle of ocean)
+                        if (lon != null && lat != null && (lon !== 0 || lat !== 0)) {
+                          console.log(`✓ Valid coords for ${source.name}: [${lon}, ${lat}]`)
+                          return {
+                            id: source.id!,
+                            name: source.name || "Unknown",
+                            coordinates: [lon, lat],
+                            emissions: source.emissionsQuantity || 0,
+                            sector: source.sector || "unknown",
+                            properties: source
+                          }
+                        } else {
+                          console.warn(`✗ Invalid coords for ${source.name}: [${lon}, ${lat}]`)
                         }
                       }
                     }
@@ -355,25 +364,29 @@ Be concise but informative. Focus on actionable insights.`,
                     console.error(`Failed to fetch details for source ${source.id}:`, err)
                   }
                   
-                  // Fallback if details fetch fails
-                  return {
-                    id: source.id!,
-                    name: source.name || "Unknown",
-                    coordinates: [0, 0],
-                    emissions: source.emissionsQuantity || 0,
-                    sector: source.sector || "unknown",
-                    properties: source
-                  }
+                  // Return null for facilities with no valid coordinates
+                  // They will be filtered out below
+                  return null
                 })
               )
               
-              // Filter by state boundaries if we have coordinates now
+              // Filter out null entries (facilities without valid coordinates) and filter by state boundaries
+              const validLocations = locationsWithDetails.filter((loc): loc is NonNullable<typeof loc> => loc !== null)
+              
+              console.log(`Valid locations before boundary filter: ${validLocations.length}`)
+              
               const locations = normalizedRegion && normalizedRegion !== STATE_TO_COUNTRY
-                ? locationsWithDetails.filter(loc => {
+                ? validLocations.filter(loc => {
                     const [lon, lat] = loc.coordinates
-                    return isInState([lon, lat], normalizedRegion)
+                    const inState = isInState([lon, lat], normalizedRegion)
+                    if (!inState) {
+                      console.log(`Filtered out ${loc.name}: [${lon}, ${lat}] not in ${normalizedRegion}`)
+                    }
+                    return inState
                   })
-                : locationsWithDetails
+                : validLocations
+              
+              console.log(`Final locations after boundary filter: ${locations.length}`)
 
               return {
                 locations,
@@ -467,13 +480,21 @@ Be concise but informative. Focus on actionable insights.`,
                     
                     if (detailsData?.centroid) {
                       const centroid = detailsData.centroid
-                      return {
-                        id: source.id,
-                        name: source.name || "Unknown",
-                        coordinates: [centroid.longitude || 0, centroid.latitude || 0],
-                        emissions: source.emissionsQuantity || 0,
-                        sector: source.sector || "unknown",
-                        properties: source
+                      const lon = centroid.longitude
+                      const lat = centroid.latitude
+                      
+                      // Validate coordinates - reject if they're null, undefined, or [0,0]
+                      if (lon != null && lat != null && (lon !== 0 || lat !== 0)) {
+                        return {
+                          id: source.id,
+                          name: source.name || "Unknown",
+                          coordinates: [lon, lat],
+                          emissions: source.emissionsQuantity || 0,
+                          sector: source.sector || "unknown",
+                          properties: source
+                        }
+                      } else {
+                        console.warn(`Invalid coords for ${source.name}: [${lon}, ${lat}]`)
                       }
                     }
                   } catch (err) {
@@ -634,19 +655,48 @@ Be concise but informative. Focus on actionable insights.`,
                 })
               }
               
-              const assets = filteredSources
-                .slice(0, limit || 10)
-                .map((source) => {
-                  // Note: v7 API summary doesn't include coordinates
-                  return {
-                    id: source.id || 0,
-                    name: source.name || "Unknown",
-                    coordinates: [0, 0], // Not available in summary
-                    emissions: source.emissionsQuantity || 0,
-                    sector: source.sector,
-                    type: assetType,
+              // Fetch full details to get coordinates for top results
+              const topSources = filteredSources.slice(0, limit || 10)
+              const assetsWithCoords = await Promise.all(
+                topSources.map(async (source) => {
+                  try {
+                    const response = await fetch(
+                      `https://api.climatetrace.org/v7/sources/${source.id}`
+                    )
+                    
+                    if (response.ok) {
+                      const detailsData = await response.json()
+                      
+                      if (detailsData?.centroid) {
+                        const lon = detailsData.centroid.longitude
+                        const lat = detailsData.centroid.latitude
+                        
+                        // Validate coordinates
+                        if (lon != null && lat != null && (lon !== 0 || lat !== 0)) {
+                          return {
+                            id: source.id || 0,
+                            name: source.name || "Unknown",
+                            coordinates: [lon, lat],
+                            emissions: source.emissionsQuantity || 0,
+                            sector: source.sector,
+                            type: assetType,
+                          }
+                        }
+                      }
+                    }
+                  } catch (err) {
+                    console.error(`Failed to fetch coords for ${source.id}:`, err)
                   }
+                  
+                  // Return null for assets without valid coordinates
+                  return null
                 })
+              )
+              
+              // Filter out nulls (assets without valid coordinates)
+              const assets = assetsWithCoords.filter((a): a is NonNullable<typeof a> => a !== null)
+              
+              console.log(`Assets with valid coordinates: ${assets.length}/${topSources.length}`)
 
               return { assets, region, assetType }
             } catch (error) {
@@ -725,6 +775,14 @@ Be concise but informative. Focus on actionable insights.`,
                 value: totalEmissions, // Same value for all years (current snapshot)
                 label: year.toString()
               }))
+
+              console.log('Time series result:', {
+                region: normalizedRegion || region,
+                totalEmissions,
+                years,
+                timeSeriesData,
+                assetsCount: filteredAssets.length
+              })
 
               return {
                 region: normalizedRegion || region,

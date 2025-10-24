@@ -1,0 +1,125 @@
+Engine & Turbine Testing Guidance
+This policy applies to units which are regulated by the State. It does not apply to units for which Federal requirements are applicable.
+
+Initial Compliance Test
+Applicability:
+
+Engines and turbines which meet both of the following conditions are required by the State to conduct an initial compliance test for NOx, O2 and CO:
+
+                        1. The maximum rated power is equal to or greater than 500 horsepower.
+
+                        2. It is anticipated that the engine or turbine will operate more than 720 hours in a semiannual period.
+
+If it was not anticipated that an engine or turbine would operate more than 720 hours in a semiannual period, but the engine or turbine does operate more than 720 hours in a semiannual period, the facility shall make a concerted effort to perform the initial compliance test as expeditiously as possible. Initial compliance tests are also required after a major engine overhaul.
+
+Purpose:
+
+The purpose of the initial test is to demonstrate compliance with the permit limits, and to re-establish permit limits if necessary.
+
+Method:
+
+A thirty day advance notification and testing protocol is required to be submitted to the Air Quality Assessment Division’s Engineering Support Group. A pretest meeting may be requested, if deemed necessary. Two copies of the test results, calibration procedures, and operating conditions during the test are required to be submitted within 60 days of performing the test, unless a different frequency is specified by the facility’s air permit.
+
+EPA Methods 1-4, 7E and 10 from 40 CFR 60 Appendix A or ASTM Method D 6522 – 00 (reapproved 2005) shall be used.
+
+Three test runs at maximum load will be conducted for each unit. Air permits generally require testing at greater than 80% maximum permitted load. Equipment tested at less than 95% load may be required by the permit to provide a demonstration in the report that compliance will be maintained at 100% permitted load. Load is determined by effective horsepower, which is calculated using the Gas Processor's Association (GPA) formula or other calculation as approved by the Air Quality Assessment Division’s Engineering Support Group.
+
+For engines, each run must last at least one hour. For turbines, each run must last at least twenty minutes.
+
+The following operating conditions must be recorded every fifteen minutes and included in the test report: engine speed, fuel rate, effective horsepower, intake manifold temperature, suction pressure, discharge pressure, fuel header pressure, spark ignition time, stack temperature, ambient temperature, and compressed gas throughput.
+
+In cases where there are several engines or turbines of the exact make and model at a facility, a representative subset may be tested in lieu of testing all identical engines. A representative subset must contain at least 50% of the affected units.
+
+Alternatives:
+
+Alternate methods must have comparable accuracy and reliability to the EPA methods listed above. Use of an alternate method must be approved by the Air Quality Assessment Division’s Engineering Support Group. Examples of alternate methods include:
+
+                        1. Use of F-factors to calculate flow rate through the stack. The F-factor method is described in EPA Method 19. The fuel flow rate is measured using a dedicated fuel meter. The fuel meter data should be included in the report, along with the calculations.
+
+                        2. If a dedicated fuel meter is not available, manufacturer's data may be used to estimate stack flow rate. The manufacturer's data should be included in the test report, along with the calculations. The flow rate should be based on the operating conditions at the time of the test.
+
+Overhauls:
+
+An initial test is also required after a major engine overhaul. "Major engine overhaul" means that the entire combustion section of the engine is dismantled, parts are replaced/reconditioned as needed, and the engine is restarted. Any of the following may also constitute a major engine overhaul: the disassembly of cylinder heads; removal of intake and exhaust valve assemblies; removal of power piston bodies, pins, and connecting rods; disconnecting intake and exhaust manifolds; and disassembly of the fuel aspiration system such as carburetors and/or turbo chargers.
+
+ 
+Semiannual Test
+Applicability:
+
+Following completion of the initial compliance test, engines which meet both of the following conditions are required by the State to conduct compliance tests for NOx, O2 and CO semiannually:
+
+                        1. The maximum rated power is equal to or greater than 500 horsepower.
+
+                        2. The engine operates more than 720 hours in a semiannual period.
+
+A semiannual test is not required for an engine which does not operate for more than 720 hours during a semiannual period. If an engine is normally subject to semiannual testing, the engine is not required to perform a semiannual test for any semiannual period during which the engine operates for less than 720 hours. Units equipped with catalytic converters are required to perform testing annually instead of semiannually.
+
+In lieu of semiannual testing, parametric monitoring or preventative maintenance may be performed, if allowed by the permit. For engines on which the semiannual preventative maintenance analysis is performed in lieu of testing, the semiannual preventative maintenance analysis is not required for any semiannual period during which the engine operates for less than 720 hours.
+
+Purpose:
+
+The purpose of the semiannual test is to demonstrate that the emissions are maintained in the same range as during the initial stack test and that the emissions are below permitted levels.
+
+Timeframe:
+
+Semiannual testing shall be performed within the following timeframes, as applicable:
+
+                        1. Between five to seven months after the initial compliance test.
+
+                        2. Between five to seven months of the previous semiannual test.
+
+                        3. Within one month of operating for more than 720 hours for the semiannual period, if a semiannual test was not required in the previous semiannual period.
+
+Method:
+
+Pretest meetings are not required for semiannual tests. Advance notification of the test date and observation by DEQ is not required. The test results, calibration procedures, and operating conditions during the test are not required to be submitted to DEQ but shall be kept on site at a location accessible to the DEQ inspector.
+
+EPA Methods 1-4, 7E and 10 from 40 CFR 60 Appendix A or ASTM Method D 6522 – 00 (reapproved 2005) shall be used.
+
+Three test runs shall be conducted for each unit. Each run must last at least twenty minutes. Alternatively, a single 1-hour run may be conducted.  Analyzer data must be recorded at least every five minutes. The engine's effective horsepower must be recorded during each run of the test. If the engine is running at the same load as during the initial compliance test, the flow rate out of the stack can be assumed to be the same as during the initial compliance test and need not be measured. If the engine is running at a load which is more than 10% higher or lower than during the initial compliance test, the flow rate shall be measured or estimated during the semiannual test.
+
+In cases where there are several engines of the exact make and model at a facility, all engines must be tested during the semiannual test.
+
+ 
+
+Annual Test
+Applicability:
+
+Following completion of the initial compliance test, engines equipped with catalytic converters which meet both of the following conditions are required by the State to conduct compliance tests for NOx, O2 and CO annually:
+
+                        1. The maximum rated power is equal to or greater than 500 horsepower.
+
+                        2. The engine operates more than 720 hours in a semiannual period.
+
+An annual test is not required for an engine which does not operate for more than 720 hours during either semiannual period. If an engine is normally subject to annual testing, the engine is not required to perform an annual test for any annual period during which the engine operates for less than 720 hours during both semiannual periods.
+
+Purpose:
+
+The purpose of the annual test is to demonstrate that the emissions are maintained in the same range as during the initial stack test and that the emissions are below permitted levels.
+
+Timeframe:
+
+Annual testing shall be performed within the following timeframes, as applicable:
+
+                        1. Between eleven and thirteen months after the initial compliance test.
+
+                        2. Between eleven and thirteen months of the previous annual test.
+
+                        3. Within one month of operating for more than 720 hours for a semiannual period, if an annual test was not required previously.
+
+Method:
+
+The method for the annual test is the same as the method for the semiannual test above.
+
+Sugar Mill Boiler Testing Policy
+Policy Disclaimer: Nothing in this policy shall nullify any specific requirements of a permit issued by the Department. If the air permit contains more stringent testing requirements than this policy, the requirements of the permit shall supersede this policy.
+
+Alternative testing locations may be allowed for NOx and CO testing with approval from the Department. A description of the alternative testing location, including a diagram of the testing location, must be submitted with the test protocol and approved by the Department prior to testing.
+Testing shall be performed using EPA Method 7E for NOx, Method 10 for CO, and Method 5 for PM, unless other methods are approved by the Department prior to testing. EPA reference method analyzers shall be used for Method 7E and Method 10.
+Boilers subject to NSPS: 
+Boilers subject to NSPS will perform NOx and CO testing with every permit renewal (every 5 years). If the NOx PTE is less than 40 tons/yr, boilers subject to NSPS Dc may not be required to test for NOx and CO. To determine whether testing is required, please refer to the specific requirements in the facility’s air permit.
+Boilers subject to NSPS will be allowed to have an approved maintenance and repair plan for all equipment that is part of the PM control. These boilers will be required to perform an initial test that shows compliance with the PM permit limit. Once the test shows compliance, the boiler will be maintained in that condition by following the maintenance and repair plan. The maintenance and repair plan will clearly outline what equipment will be inspected. Records of annual inspections and repairs must be kept onsite and made available to the Department for review. 
+Boilers not subject to NSPS:
+If the NOx PTE is greater than 40 tons/yr, boilers not subject to NSPS will perform NOx and CO testing with every permit renewal (every 5 years).
+Boilers with PTE > 25tpy will not be required to test for PM if it can be shown that actual PM emissions are less than 25 tons/yr for the last 3 out of 5 years. Actual emissions shall be calculated in accordance with the application methodology for the most recent approved permit or with relevant stack test data.
+If actual PM emissions exceed 25 tons/yr and the boiler is not subject to NSPS, an approved maintenance and repair plan will be allowed instead of testing. The maintenance and repair plan will clearly outline what equipment will be inspected. Records of annual inspections and repairs must be kept onsite and made available to the Department for review.

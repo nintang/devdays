@@ -2,7 +2,31 @@
 
 Emissions data visualization platform with AI-powered copilot for exploring and analyzing emissions data.
 
-Sectors:
+## Features
+
+### 🗺️ Dashboard
+Interactive map-based visualization of emissions data across US states and facilities. Filter by sector, view emissions heatmaps, and explore detailed facility information.
+
+### 🤖 AI Copilot
+Natural language interface for querying emissions data. Ask questions like "Show me power plants in Louisiana" or "Compare emissions between states" and get instant visualizations and insights.
+
+### 📊 Reports (NEW!)
+Upload and compare facility emissions reports with Climate TRACE satellite data for transparency verification. Perfect for:
+- **Companies**: Verify self-reported emissions against independent data
+- **Researchers**: Analyze multiple facilities and identify patterns
+- **Regulators**: Validate compliance and prioritize inspections
+
+**Key Capabilities**:
+- Upload CSV or JSON emissions reports
+- Automatic matching with Climate TRACE database
+- Visual comparison with bar charts and scatter plots
+- Verification status badges (Verified, Minor/Major Discrepancy)
+- Sample data generation for testing
+- Downloadable templates
+
+See [REPORTS_FEATURE.md](./REPORTS_FEATURE.md) for detailed documentation.
+
+### Sectors
 - Power
 - Transportation
 - Manufacturing

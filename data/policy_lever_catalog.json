@@ -1,0 +1,40 @@
+{
+  "examples": [
+    {
+      "pattern": "ban routine flaring",
+      "lever": {
+        "target": "source_type",
+        "match": "Flared",
+        "effect": {
+          "type": "reduction_pct",
+          "value": 0.8
+        },
+        "startYear": 2026
+      }
+    },
+    {
+      "pattern": "ldar quarterly",
+      "lever": {
+        "target": "source_type",
+        "match": "Fugitive",
+        "effect": {
+          "type": "reduction_pct",
+          "value": 0.3
+        },
+        "startYear": 2026
+      }
+    },
+    {
+      "pattern": "carbon capture",
+      "lever": {
+        "target": "source_type",
+        "match": "Point",
+        "effect": {
+          "type": "reduction_pct",
+          "value": 0.5
+        },
+        "startYear": 2027
+      }
+    }
+  ]
+}

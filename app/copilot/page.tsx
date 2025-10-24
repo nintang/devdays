@@ -306,6 +306,14 @@ export default function Page() {
         }
         
         case 'getClimateTimeSeries': {
+          console.log('Creating time series action from result:', {
+            region: result.region,
+            dataLength: result.data?.length,
+            data: result.data,
+            firstDataPoint: result.data?.[0],
+            disclaimer: result.disclaimer
+          })
+          
           const action: ChartAction = {
             id: actionId,
             type: 'chart',
@@ -319,6 +327,8 @@ export default function Page() {
             yAxisLabel: 'Emissions (tons CO2e)',
             description: result.sector ? `Sector: ${result.sector}` : undefined,
           }
+          
+          console.log('Created action:', action)
           setActions(prev => [action, ...prev])
           setActiveActionId(action.id)
           completeQuestionAction()

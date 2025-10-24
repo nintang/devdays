@@ -1,0 +1,18 @@
+[
+  {
+    "facility_code": "ACME-LA-01",
+    "org_name": "Acme Corp",
+    "state": "Louisiana",
+    "parish": "East Baton Rouge",
+    "lat": 30.45,
+    "lon": -91.18
+  },
+  {
+    "facility_code": "BAYOU-PLANT",
+    "org_name": "Bayou Energy",
+    "state": "Louisiana",
+    "parish": "Calcasieu",
+    "lat": 30.22,
+    "lon": -93.22
+  }
+]
