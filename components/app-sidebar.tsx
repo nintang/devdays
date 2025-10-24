@@ -7,6 +7,7 @@ import {
   IconDatabase,
   IconFileAi,
   IconFileDescription,
+  IconFileUpload,
   IconFileWord,
   IconHelp,
   IconInnerShadowTop,
@@ -87,13 +88,18 @@ export function AppSidebar({ activePage, ...props }: AppSidebarProps) {
       return [
         {
           title: "Dashboard",
-          url: "/dashboard-company",
+          url: "/compliance",
           icon: IconDashboard,
         },
         {
           title: "Compliance",
           url: "/compliance",
           icon: IconReport,
+        },
+        {
+          title: "Reporting",
+          url: "/reporting",
+          icon: IconFileUpload,
         },
         {
           title: "Copilot",

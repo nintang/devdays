@@ -14,7 +14,7 @@ export default function LoginPage() {
   useEffect(() => {
     if (!isLoading && isAuthenticated && user) {
       if (user.role === 'company') {
-        router.push('/dashboard-company')
+        router.push('/compliance')
       } else {
         router.push('/dashboard')
       }

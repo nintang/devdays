@@ -28,7 +28,7 @@ export function AuthGuard({
       if (requiredRole && user?.role !== requiredRole) {
         // Redirect to appropriate dashboard based on user role
         if (user?.role === 'company') {
-          router.push('/dashboard-company')
+          router.push('/compliance')
         } else {
           router.push('/dashboard')
         }
